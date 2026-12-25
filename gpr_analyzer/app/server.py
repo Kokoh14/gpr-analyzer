@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from gpr_analyzer.app import chainage, folders, geo, kml, scene3d, triage, volume3d
-from gpr_analyzer.app.files import safe_name
+from gpr_analyzer.app.files import READ_EXTENSIONS, safe_name
 from gpr_analyzer.app.compare import TEMPLATE_CSV
 from gpr_analyzer.app.jobs import IMAGE_TYPES, VIEWS, Job, JobStore
 
@@ -70,7 +70,7 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         for f in files:
             name = f.filename or "upload.bin"
             key = safe_name(name).lower()
-            if key in names:
+            if key in names and Path(key).suffix in READ_EXTENSIONS:  # two Thumbs.db do no harm
                 raise HTTPException(400, f"ชื่อไฟล์ซ้ำกัน: {names[key]} กับ {name} ไฟล์หลังจะทับไฟล์แรก จึงยังไม่ได้อ่านไฟล์ใด "
                                          "ให้เปลี่ยนชื่อ หรือใช้ปุ่มเลือกโฟลเดอร์แทนการลากไฟล์")
             names[key] = name

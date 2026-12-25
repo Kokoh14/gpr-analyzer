@@ -28,6 +28,7 @@ FAMILIES = {
     ".dt": ("ids", 0),
 }
 TEXT_EXTENSIONS = {".txt", ".csv", ".ini", ".xml", ".json", ".log"}
+READ_EXTENSIONS = {*FAMILIES, ".cor", ".mrk", ".gps"}  # data, GPS and markers; other files are only listed
 
 
 def safe_name(name: str) -> str:
