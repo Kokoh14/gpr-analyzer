@@ -52,3 +52,18 @@ def test_missing_header_field(tmp_path):
     (tmp_path / "A.DT1").write_bytes(b"")
     with pytest.raises(ValueError):
         read_dt1(tmp_path / "A.HD")
+
+
+def test_line_recorded_backwards_has_a_positive_trace_step(tmp_path):
+    # start 1 m, end 0 m: STEP SIZE USED is negative
+    make_dt1(tmp_path)
+    hd = tmp_path / "LINE00.HD"
+    hd.write_text(hd.read_text().replace("= 0.250", "= -0.250"))
+    assert read_dt1(hd)[0].dx_m == pytest.approx(0.25)
+
+
+def test_int32_file_cut_short_is_not_read_as_int16(tmp_path):
+    expected = make_dt1(tmp_path, dtype="<i4")
+    p = tmp_path / "LINE00.DT1"
+    p.write_bytes(p.read_bytes()[:-5])
+    np.testing.assert_array_equal(read_dt1(p)[0].data, expected[:, :-1])
