@@ -97,3 +97,30 @@ def test_pass_of_a_line(a, b, same):
         return kml.pass_key(SimpleNamespace(source_file=path.rsplit("/", 1)[1],
                                             raw=SimpleNamespace(metadata={"format": fmt, "source": path})))
     assert (key(a) == key(b)) is same
+
+
+@pytest.fixture()
+def two_zones(tmp_path):
+    make_zone(tmp_path / "JOB.MIS" / "North.ZON")
+    make_zone(tmp_path / "JOB.MIS" / "South.ZON")
+    return load(tmp_path, tmp_path / "JOB.MIS")
+
+
+def test_every_ids_zone_gets_its_own_track_in_google_earth(two_zones):
+    profiles, _ = kml.job_profiles(two_zones.lines)
+    assert [p.name for p in profiles] == ["North", "South"]
+    assert all(len(p.track) > 2 for p in profiles)
+
+
+def test_same_line_name_in_two_folders_keeps_both_tracks_and_pictures_in_google_earth(tmp_path):
+    for day in ("Day1", "Day2"):
+        write_demo_files(tmp_path / "survey" / day)
+    job = load(tmp_path, tmp_path / "survey")
+    profiles, shots = kml.job_profiles(job.lines)
+    assert [p.name for p in profiles] == ["DEMO_LINE01", "DEMO_LINE01", "DEMO_LINE02", "DEMO_LINE02"]
+    zones = [z for p in profiles for z in p.zones]
+    assert len({z.image for z in zones}) == len(zones)  # one picture each, not another line's
+    for p in profiles:
+        for z in p.zones:
+            line, _, _ = shots[z.image]
+            assert dict(z.extra)["Zone"].split()[0] == line.line_id

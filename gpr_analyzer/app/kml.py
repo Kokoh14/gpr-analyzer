@@ -139,12 +139,13 @@ def marker_depth(rg: Any, sample: int) -> float | None:
     return math.floor(d * 100 + 1e-6) / 100
 
 
-def field_profile(rg: Any, name: str) -> Profile:
-    """The profile as ViewPoint exports it: .cor track and the field markers of this channel's .mrk."""
+def field_profile(rg: Any, name: str, number: str = "") -> Profile:
+    """The profile as ViewPoint exports it: .cor track and the field markers of this channel's .mrk.
+    number: used in the marker and picture names instead of the profile's own number."""
     md = rg.metadata
     track = [(g["lat"], g["lon"]) for g in md.get("gps") or [] if g.get("lat") is not None]
     marks = []
-    n = profile_number(name)
+    n = number or profile_number(name)
     for k, m in enumerate((m for m in md.get("markers") or [] if m.get("lat") is not None), 1):
         idx = int(m["status"]) if str(m.get("status", "")).isdigit() else 0
         std = m.get("type") or "APWA"
@@ -173,18 +174,22 @@ def job_profiles(lines: list[Any]) -> tuple[list[Profile], dict[str, tuple[Any, 
     Both channels of a dual-channel line are one profile. Track and field markers come from the
     high-frequency channel (_0, as ViewPoint), zones from every channel.
     """
-    groups: dict[str, list[Any]] = {}
+    groups: dict[tuple[str, str], list[Any]] = {}
     for ln in lines:
         if ln.result is not None:
-            groups.setdefault(profile_name(ln.source_file), []).append(ln)
+            groups.setdefault(pass_key(ln), []).append(ln)
     profiles, shots = [], {}
-    for name in sorted(groups):
-        lns = sorted(groups[name], key=lambda x: x.source_file)
-        p = field_profile(lns[0].raw, name)
+    numbers: dict[str, int] = {}
+    for folder, name in sorted(groups, key=lambda k: (k[1], k[0])):
+        lns = sorted(groups[folder, name], key=lambda x: x.source_file)
+        n = profile_number(name)
+        numbers[n] = numbers.get(n, 0) + 1
+        if numbers[n] > 1:  # A_0001 and B_0001: without this the pictures of one replace the other's
+            n = f"{n}-{numbers[n]}"
+        p = field_profile(lns[0].raw, name, n)
         zero = lns[0].raw.metadata.get("zero_level_sample", 0)
         for m, mk in zip(p.marks, (m for m in lns[0].raw.metadata.get("markers") or [] if m.get("lat") is not None)):
             shots[m.image] = (lns[0], mk["trace"], (mk["sample"] - zero) * lns[0].raw.dt_ns)
-        n = profile_number(name)
         k = 0
         for ln in lns:
             pos = ln.positions()
@@ -220,10 +225,10 @@ def map_marks(lines: list[Any], reference: list[dict[str, Any]] | None) -> dict[
     field_marks = []
     seen = set()
     for ln in sorted(lines, key=lambda x: x.source_file):
-        name = profile_name(ln.source_file)
-        if name in seen or ln.result is None:
+        _, name = key = pass_key(ln)
+        if key in seen or ln.result is None:
             continue
-        seen.add(name)
+        seen.add(key)
         p = field_profile(ln.raw, name)
         field_marks += [{"profile": name, "line_id": ln.line_id, "name": m.name, "lat": m.lat, "lon": m.lon,
                          "depth_m": m.depth_m, "type": m.type_name, "information": m.information,
