@@ -22,6 +22,15 @@ def test_trace_positions_interpolates_and_needs_two_fixes():
     assert geo.trace_positions([{"trace": 0, "lat": 0.0, "lon": 0.0}] * 3, 5) is None
 
 
+def test_rows_where_the_receiver_had_no_fix_do_not_place_traces():
+    good = [{"trace": t, "lat": 13.0 + t * 1e-6, "lon": 100.0, "quality": 4} for t in (0, 10, 20)]
+    lost = {"trace": 15, "lat": 13.4, "lon": 100.9, "quality": 0}  # NMEA 0 = no fix; 100 km away
+    lat, lon = geo.trace_positions([*good, lost], 21)
+    assert lat[15] == pytest.approx(13.000015) and (lon == 100.0).all()
+    # a unit that writes 0 in every row still gets its track, as before
+    assert geo.trace_positions([{**g, "quality": 0} for g in good], 21) is not None
+
+
 def test_path_length_and_slices():
     lat = 13.0 + np.arange(101) * (1.0 / 111_195)  # ~1 m steps north
     assert geo.path_length_m(lat, np.full(101, 100.0)) == pytest.approx(100.0, rel=0.01)
