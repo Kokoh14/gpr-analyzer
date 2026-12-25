@@ -38,6 +38,16 @@ def test_upload_keeps_thai_file_names():
         assert safe_name(name) == name
 
 
+@pytest.mark.parametrize("second", ["แนว[1]", "แนว(1)"], ids=["same after cleaning", "same name"])
+def test_upload_refuses_names_that_would_overwrite_each_other(client, tmp_path, second):
+    raw = {p.name: p.read_bytes() for p in write_demo_files(tmp_path / "in")}
+    up = [("files", (stem + ext, raw[demo + ext])) for stem, demo in (("แนว(1)", "DEMO_LINE01"), (second, "DEMO_LINE02"))
+          for ext in (".iprh", ".iprb")]
+    r = client.post("/api/jobs", files=up)
+    assert r.status_code == 400 and f"{second}.iprh" in r.json()["detail"], r.text
+    assert client.get("/api/jobs").json() == []  # nothing half loaded
+
+
 def test_upload_review_labels_export(client, tmp_path):
     files = write_demo_files(tmp_path / "in") + [tmp_path / "in" / "mystery.dat"]
     files[-1].write_bytes(b"\x00" * 100)

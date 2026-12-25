@@ -66,6 +66,14 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
 
     @app.post("/api/jobs")
     def create_job(files: list[UploadFile] = File(...), workspace: str = Form("")) -> dict:
+        names: dict[str, str] = {}  # all uploads share one folder; Windows takes A.iprh and a.iprh for the same file
+        for f in files:
+            name = f.filename or "upload.bin"
+            key = safe_name(name).lower()
+            if key in names:
+                raise HTTPException(400, f"ชื่อไฟล์ซ้ำกัน: {names[key]} กับ {name} ไฟล์หลังจะทับไฟล์แรก จึงยังไม่ได้อ่านไฟล์ใด "
+                                         "ให้เปลี่ยนชื่อ หรือใช้ปุ่มเลือกโฟลเดอร์แทนการลากไฟล์")
+            names[key] = name
         j = store.new()
         if workspace:
             try:
