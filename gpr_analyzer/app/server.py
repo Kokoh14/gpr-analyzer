@@ -9,9 +9,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from gpr_analyzer.app import chainage, folders, geo, kml, scene3d, triage, volume3d
@@ -41,6 +42,13 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         if request.url.path == "/" or (request.url.path.startswith("/static/") and "/vendor/" not in request.url.path):
             response.headers["Cache-Control"] = "no-cache"
         return response
+
+    @app.middleware("http")
+    async def own_page_only(request, call_next):  # a site open in the same browser must not drive the program
+        origin = request.headers.get("origin")
+        if origin and urlsplit(origin).netloc != request.headers.get("host"):
+            return JSONResponse({"detail": "คำสั่งมาจากเว็บอื่น ไม่ใช่หน้าของโปรแกรมนี้"}, 403)
+        return await call_next(request)
 
     def job(job_id: str) -> Job:
         try:
