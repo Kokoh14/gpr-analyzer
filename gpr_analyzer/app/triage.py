@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from gpr_analyzer.core import depth_from_time
 from gpr_analyzer.report.rules import suggest_action
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -133,7 +134,8 @@ def _dist(ln: "LineState", trace: int) -> float | None:
 
 
 def _depth(ln: "LineState", t_ns: float) -> float:
-    return round(ln.result.velocity_m_per_ns * t_ns / 2.0, 2)
+    return round(float(depth_from_time(t_ns, ln.result.velocity_m_per_ns,
+                                       ln.analysis.metadata.get("antenna_separation_m") or 0.0)), 2)
 
 
 def line_items(job: "Job", ln: "LineState") -> list[dict[str, Any]]:
