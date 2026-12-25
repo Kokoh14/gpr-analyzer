@@ -1293,7 +1293,7 @@ class Job:
             write_segy(a, path)
         elif fmt == "csv":
             path = out / f"{line_id}_processed.csv"
-            x = a.distance_axis()
+            x = a.distance_axis() + ln.offset_m
             head = "time_ns\\" + ("distance_m" if a.dx_m is not None else "trace")
             with path.open("w", encoding="utf-8") as f:
                 f.write(head + "," + ",".join(f"{v:g}" for v in x) + "\n")

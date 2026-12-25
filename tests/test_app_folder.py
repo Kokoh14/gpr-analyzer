@@ -118,3 +118,14 @@ def test_interrupted_job_resumes(survey, tmp_path):
     j = c2.post(f"/api/jobs/{jid}/resume").json()
     assert j["progress"]["state"] == "done" and len(j["lines"]) == len(done)
     assert "ทำต่อ" in c2.get(f"/api/jobs/{jid}/log.txt").text
+
+
+def test_processed_csv_of_a_range_counts_metres_from_the_start_of_the_line(tmp_path):
+    files = write_demo_files(tmp_path / "in")
+    primary = str(tmp_path / "in" / "DEMO_LINE02.iprh")
+    folder = tmp_path / "job"
+    folder.mkdir()
+    job = Job(job_id="j", folder=folder)
+    job.load(files, {primary: [5.0, 18.0]}, {primary})
+    head = job.export_line("L1", "csv").read_text(encoding="utf-8").splitlines()[0].split(",")
+    assert (float(head[1]), float(head[-1])) == (5.0, 18.0)  # where zones.csv puts the zones of this line
