@@ -87,8 +87,10 @@ class Radargram:
         self.data = np.asarray(self.data, dtype=np.float32)
         if self.data.ndim != 2:
             raise ValueError(f"data must be 2-D (samples, traces), got shape {self.data.shape}")
-        if self.dt_ns <= 0:
-            raise ValueError("dt_ns must be positive")
+        if not 0 < self.dt_ns < np.inf:  # also false for NaN
+            raise ValueError(f"dt_ns must be positive, got {self.dt_ns}")
+        if self.dx_m is not None and not 0 < self.dx_m < np.inf:
+            raise ValueError(f"dx_m must be positive or None, got {self.dx_m}")
 
     @property
     def n_samples(self) -> int:
