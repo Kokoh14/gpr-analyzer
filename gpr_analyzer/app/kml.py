@@ -418,11 +418,14 @@ def _mark(pm: ET.Element) -> Mark | None:
 def parse(data: bytes) -> list[Profile]:
     """Profiles of a ViewPoint KML, or of the KML inside a KMZ."""
     if data[:2] == b"PK":
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            name = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
-            if name is None:
-                raise ValueError("the KMZ holds no .kml file")
-            data = z.read(name)
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                name = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
+                if name is None:
+                    raise ValueError("the KMZ holds no .kml file")
+                data = z.read(name)
+        except zipfile.BadZipFile as e:
+            raise ValueError(f"the KMZ is damaged or not complete: {e}") from None
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
