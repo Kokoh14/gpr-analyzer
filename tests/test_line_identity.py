@@ -3,6 +3,7 @@ files of a dual-channel unit, IDS zones (every zone's first file is LI010001.dt)
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from test_ids import make_zone
 
@@ -124,3 +125,24 @@ def test_same_line_name_in_two_folders_keeps_both_tracks_and_pictures_in_google_
         for z in p.zones:
             line, _, _ = shots[z.image]
             assert dict(z.extra)["Zone"].split()[0] == line.line_id
+
+
+def test_two_sections_of_one_file_both_have_their_track_in_google_earth(tmp_path):
+    files = write_demo_files(tmp_path / "in")
+    mrk = tmp_path / "in" / "DEMO_LINE01.mrk"  # a field marker in each section
+    mrk.write_text("".join(f"{t}\t100\tAPWA\t#EE3023\t2\t\t13.7386\tN\t100.531\tE\t2.1\tM\t4\tN\t\n" for t in (50, 450)))
+    primary = str(tmp_path / "in" / "DEMO_LINE01.iprh")
+    km = [[0, 10.0], [554, 10.0277]]
+    job = JobStore(tmp_path / "jobs").new()
+    job.plan_files(files, None, {primary}, {primary: [
+        {"range_m": [1, 8], "chainage": km, "label": "A"}, {"range_m": [18, 26], "chainage": km, "label": "B"}]})
+    job.run_plan()
+    profiles, _ = kml.job_profiles(job.lines)
+    assert [p.name for p in profiles] == ["DEMO_LINE01 กม. 10+001–10+008", "DEMO_LINE01 กม. 10+018–10+026"]
+    for p, ln in zip(profiles, job.lines):
+        lat, lon = ln.positions()
+        ends = [(lat[0], lon[0]), (lat[-1], lon[-1])]
+        assert np.allclose([p.track[0], p.track[-1]], ends, atol=1e-5)  # about 1 m: the fix just outside each end
+        assert {dict(z.extra)["Zone"].split()[0] for z in p.zones} == {ln.line_id}
+        assert len(p.marks) == 1
+    assert [m["line_id"] for m in kml.map_marks(job.lines, None)["field"]] == ["L1", "L2"]

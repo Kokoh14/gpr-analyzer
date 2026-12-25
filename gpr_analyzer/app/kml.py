@@ -174,19 +174,20 @@ def job_profiles(lines: list[Any]) -> tuple[list[Profile], dict[str, tuple[Any, 
     Both channels of a dual-channel line are one profile. Track and field markers come from the
     high-frequency channel (_0, as ViewPoint), zones from every channel.
     """
-    groups: dict[tuple[str, str], list[Any]] = {}
+    groups: dict[tuple[str, int, str], list[Any]] = {}
     for ln in lines:
-        if ln.result is not None:
-            groups.setdefault(pass_key(ln), []).append(ln)
+        if ln.result is not None:  # two sections cut from one file are two profiles
+            folder, name = pass_key(ln)
+            groups.setdefault((name, ln.trace_offset, folder), []).append(ln)
     profiles, shots = [], {}
     numbers: dict[str, int] = {}
-    for folder, name in sorted(groups, key=lambda k: (k[1], k[0])):
-        lns = sorted(groups[folder, name], key=lambda x: x.source_file)
+    for key in sorted(groups):
+        name, lns = key[0], sorted(groups[key], key=lambda x: x.source_file)
         n = profile_number(name)
         numbers[n] = numbers.get(n, 0) + 1
         if numbers[n] > 1:  # A_0001 and B_0001: without this the pictures of one replace the other's
             n = f"{n}-{numbers[n]}"
-        p = field_profile(lns[0].raw, name, n)
+        p = field_profile(lns[0].raw, name + lns[0].km_text(), n)
         zero = lns[0].raw.metadata.get("zero_level_sample", 0)
         for m, mk in zip(p.marks, (m for m in lns[0].raw.metadata.get("markers") or [] if m.get("lat") is not None)):
             shots[m.image] = (lns[0], mk["trace"], (mk["sample"] - zero) * lns[0].raw.dt_ns)
@@ -225,7 +226,8 @@ def map_marks(lines: list[Any], reference: list[dict[str, Any]] | None) -> dict[
     field_marks = []
     seen = set()
     for ln in sorted(lines, key=lambda x: x.source_file):
-        _, name = key = pass_key(ln)
+        key = (*pass_key(ln), ln.trace_offset)
+        name = key[1]
         if key in seen or ln.result is None:
             continue
         seen.add(key)
