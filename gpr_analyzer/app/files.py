@@ -55,7 +55,7 @@ class Sorted:
 
 
 def sort_files(paths: list[Path]) -> Sorted:
-    groups: dict[tuple[str, str], InputGroup] = {}
+    groups: dict[tuple[Path, str, str], InputGroup] = {}  # same name in two folders = two lines
     others: list[Path] = []
     zones: dict[Path, InputGroup] = {}
     for p in sorted(paths, key=lambda q: q.name.lower()):
@@ -69,7 +69,7 @@ def sort_files(paths: list[Path]) -> Sorted:
         if fam is None or fam[0] == "ids":
             others.append(p)
             continue
-        key = (p.stem.lower(), fam[0])
+        key = (p.parent, p.stem.lower(), fam[0])
         g = groups.get(key)
         if g is None:
             groups[key] = InputGroup(stem=p.stem, family=fam[0], primary=p, members=[p])
@@ -89,7 +89,7 @@ def sort_files(paths: list[Path]) -> Sorted:
             continue
         owners = by_stem.get(p.stem.lower())
         if owners:
-            owners[0].companions.append(p)
+            next((g for g in owners if g.primary.parent == p.parent), owners[0]).companions.append(p)
         else:
             unassigned.append(p)
     return Sorted(groups=list(groups.values()) + list(zones.values()), unassigned=unassigned)
