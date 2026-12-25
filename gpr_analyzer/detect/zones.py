@@ -260,6 +260,11 @@ def _shifted_rows(padded: np.ndarray, pad: int, n_s: int, shift: np.ndarray) -> 
     return out
 
 
+def _thicken(mask: np.ndarray) -> np.ndarray:
+    """Allow ±1 row of wobble along a run."""
+    return mask | np.roll(mask, 1, axis=0) | np.roll(mask, -1, axis=0)
+
+
 def long_reflectors(mask: np.ndarray, length: int, max_dip: float, n_slopes: int | None = None) -> np.ndarray:
     """Pixels on straight reflectors at least `length` traces long, horizontal or gently dipping.
 
@@ -281,11 +286,16 @@ def long_reflectors(mask: np.ndarray, length: int, max_dip: float, n_slopes: int
     padded = np.zeros((n_s + 2 * pad, n_t), dtype=mask.dtype)  # rows outside the section read as False
     padded[pad:pad + n_s] = mask
     padded_long = np.zeros_like(padded)
+    # A run of `length` traces holds at least length // step of the traces 0, step, 2 step ... in a row. Most
+    # slopes have no such run even among those few traces and need no look at the whole section.
+    step = max(1, length // 64)
+    few = padded[:, ::step].copy()
     for shift in shifts:
+        if step > 1 and not _row_runs_at_least(_thicken(_shifted_rows(few, pad, n_s, shift[::step])),
+                                               length // step).any():
+            continue
         sheared = _shifted_rows(padded, pad, n_s, shift)  # pixel (i, x) moves to row i + shift[x]
-        # a run in the sheared image allows ±1 row of wobble
-        thick = sheared | np.roll(sheared, 1, axis=0) | np.roll(sheared, -1, axis=0)
-        padded_long[pad:pad + n_s] = _row_runs_at_least(thick, length) & sheared
+        padded_long[pad:pad + n_s] = _row_runs_at_least(_thicken(sheared), length) & sheared
         out |= _shifted_rows(padded_long, pad, n_s, -shift) & mask
     return out
 
