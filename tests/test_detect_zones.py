@@ -4,7 +4,7 @@ from detect_synth import Line
 
 from gpr_analyzer.detect import detect_artifacts, find_zones
 from gpr_analyzer.detect.models import ArtifactFlag
-from gpr_analyzer.detect.zones import bridge_narrow_artifacts, long_reflectors
+from gpr_analyzer.detect.zones import artifact_mask, bridge_narrow_artifacts, long_reflectors
 
 
 def boxes(zones):
@@ -74,6 +74,19 @@ def test_stripes_close_together_are_bridged_from_clean_traces():
                ArtifactFlag("a2", "vertical_stripe", 16, 17, 0, 1, "", "")]
     for order in (stripes, stripes[::-1]):
         np.testing.assert_allclose(bridge_narrow_artifacts(c, order, 5), 1.0)
+
+
+def test_many_stripes_close_together_are_a_wide_band_and_masked():
+    # 13 stripes every 3 traces: bridged as one, a 10-trace object at the edge would be 32 traces long
+    c = np.ones((60, 200))
+    c[25:30, 60:70] = 8.0
+    stripes = [ArtifactFlag(f"a{x}", "vertical_stripe", x, x, 0, 1, "", "") for x in range(71, 110, 3)]
+    for s in stripes:
+        c[:, s.trace_start - 1:s.trace_start + 2] = 30.0
+    assert np.array_equal(bridge_narrow_artifacts(c, stripes, 5), c)
+    assert np.flatnonzero(artifact_mask(200, stripes, 5)).tolist() == list(range(71, 108))
+    assert not artifact_mask(200, stripes[:2], 5).any()  # two of them are narrow enough to bridge
+    assert np.flatnonzero(artifact_mask(200, stripes)).tolist() == list(range(71, 110, 3))  # the flagged traces only
 
 
 def test_long_reflectors_are_the_same_walked_the_other_way():

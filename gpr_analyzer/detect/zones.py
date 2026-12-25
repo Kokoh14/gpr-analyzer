@@ -50,30 +50,36 @@ def bridge_narrow_artifacts(c: np.ndarray, artifacts: list[ArtifactFlag] | None,
     """Replace narrow artifact columns by interpolation from both sides.
 
     A one-trace stripe through a target would otherwise cut the zone into pieces. Wider bands
-    stay masked: there is too little to interpolate across. Bands so close together that no clean
-    trace is left between them are bridged as one.
+    stay masked: there is too little to interpolate across.
     """
+    out = c
     n_t = c.shape[1]
-    dirty = np.zeros(n_t, dtype=bool)
-    for a in artifacts or []:
-        if a.kind in MASKED_ARTIFACTS and a.trace_end - a.trace_start + 1 <= max_width:
-            # contrast_section smooths over 3 traces, so the band bleeds one trace each side
-            dirty[max(a.trace_start - 1, 0):a.trace_end + 2] = True
-    out = c.copy() if dirty.any() else c
-    for lo, hi in runs(dirty):
-        if lo == 0 or hi == n_t - 1:
+    for a, b in _bands(artifact_mask(n_t, artifacts)):
+        # contrast_section smooths over 3 traces, so the band bleeds one trace each side
+        lo, hi = a - 2, b + 2
+        if b - a + 1 > max_width or lo < 0 or hi >= n_t:
             continue
-        w = np.linspace(0, 1, hi - lo + 3)[1:-1]
-        out[:, lo:hi + 1] = c[:, [lo - 1]] * (1 - w) + c[:, [hi + 1]] * w
+        if out is c:
+            out = c.copy()
+        w = np.linspace(0, 1, hi - lo + 1)[1:-1]
+        out[:, lo + 1:hi] = c[:, [lo]] * (1 - w) + c[:, [hi]] * w
     return out
 
 
+def _bands(flagged: np.ndarray) -> list[tuple[int, int]]:
+    """Bands of flagged traces. With one or two traces between them (each bleeds one trace each side) no
+    clean trace is left, so they count as one band."""
+    return runs(flagged, max_gap=2)
+
+
 def artifact_mask(n_traces: int, artifacts: list[ArtifactFlag] | None, max_width: int = 0) -> np.ndarray:
-    """Columns excluded from zones: artifact bands wider than max_width (narrower ones are bridged)."""
+    """Artifact traces; with max_width only the bands wider than that (narrower ones are bridged)."""
     cols = np.zeros(n_traces, dtype=bool)
-    for a in artifacts or []:
-        if a.kind in MASKED_ARTIFACTS and a.trace_end - a.trace_start + 1 > max_width:
-            cols[a.trace_start:a.trace_end + 1] = True
+    for f in artifacts or []:
+        if f.kind in MASKED_ARTIFACTS:
+            cols[f.trace_start:f.trace_end + 1] = True
+    for a, b in _bands(cols) if max_width else []:
+        cols[a:b + 1] = b - a + 1 > max_width
     return cols
 
 
