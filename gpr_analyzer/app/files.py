@@ -33,7 +33,8 @@ TEXT_EXTENSIONS = {".txt", ".csv", ".ini", ".xml", ".json", ".log"}
 def safe_name(name: str) -> str:
     """File name without any directory part or characters that are unsafe on disk."""
     base = Path(name.replace("\\", "/")).name
-    base = re.sub(r"[^\w.\- ]", "_", base, flags=re.UNICODE).strip(" .")
+    # \w leaves out Thai vowels above/below and tone marks, hence the Thai block
+    base = re.sub(r"[^\w.\- \u0e00-\u0e7f]", "_", base, flags=re.UNICODE).strip(" .")
     return base or "upload.bin"
 
 

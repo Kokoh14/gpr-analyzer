@@ -32,6 +32,12 @@ def test_sort_files_pairs_and_companions(tmp_path):
     assert safe_name("..\\..\\evil/../x y.iprb") == "x y.iprb"
 
 
+def test_upload_keeps_thai_file_names():
+    # Thai vowels above/below and tone marks are not \w; dropping them also made different names equal
+    for name in ("เส้นที่ 1.dzt", "ถนนพระราม 9 ขาเข้า.iprh", "ปี.dzt", "ปู.dzt"):
+        assert safe_name(name) == name
+
+
 def test_upload_review_labels_export(client, tmp_path):
     files = write_demo_files(tmp_path / "in") + [tmp_path / "in" / "mystery.dat"]
     files[-1].write_bytes(b"\x00" * 100)
