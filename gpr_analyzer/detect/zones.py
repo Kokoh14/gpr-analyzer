@@ -13,7 +13,7 @@ import numpy as np
 from scipy.ndimage import binary_closing, binary_opening, find_objects, label
 
 from gpr_analyzer.core import Radargram, depth_from_time
-from gpr_analyzer.detect._signal import contrast_section
+from gpr_analyzer.detect._signal import contrast_section, runs
 from gpr_analyzer.detect.models import ArtifactFlag, Hyperbola, Zone
 
 MASKED_ARTIFACTS = ("vertical_stripe", "dead_trace", "clipped_trace", "surface_change")
@@ -50,21 +50,21 @@ def bridge_narrow_artifacts(c: np.ndarray, artifacts: list[ArtifactFlag] | None,
     """Replace narrow artifact columns by interpolation from both sides.
 
     A one-trace stripe through a target would otherwise cut the zone into pieces. Wider bands
-    stay masked: there is too little to interpolate across.
+    stay masked: there is too little to interpolate across. Bands so close together that no clean
+    trace is left between them are bridged as one.
     """
-    out = c
     n_t = c.shape[1]
+    dirty = np.zeros(n_t, dtype=bool)
     for a in artifacts or []:
-        if a.kind not in MASKED_ARTIFACTS or a.trace_end - a.trace_start + 1 > max_width:
+        if a.kind in MASKED_ARTIFACTS and a.trace_end - a.trace_start + 1 <= max_width:
+            # contrast_section smooths over 3 traces, so the band bleeds one trace each side
+            dirty[max(a.trace_start - 1, 0):a.trace_end + 2] = True
+    out = c.copy() if dirty.any() else c
+    for lo, hi in runs(dirty):
+        if lo == 0 or hi == n_t - 1:
             continue
-        # contrast_section smooths over 3 traces, so the band bleeds one trace each side
-        lo, hi = a.trace_start - 2, a.trace_end + 2
-        if lo < 0 or hi >= n_t:
-            continue
-        if out is c:
-            out = c.copy()
-        w = np.linspace(0, 1, hi - lo + 1)[1:-1]
-        out[:, lo + 1:hi] = out[:, [lo]] * (1 - w) + out[:, [hi]] * w
+        w = np.linspace(0, 1, hi - lo + 3)[1:-1]
+        out[:, lo:hi + 1] = c[:, [lo - 1]] * (1 - w) + c[:, [hi + 1]] * w
     return out
 
 
