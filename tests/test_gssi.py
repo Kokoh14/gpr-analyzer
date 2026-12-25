@@ -48,3 +48,20 @@ def test_dzt_rejects_bad_bits(tmp_path):
     p.write_bytes(dzt_header(10, 12))
     with pytest.raises(ValueError):
         read_dzt(p)
+
+
+@pytest.mark.parametrize("cut", [1, 7, 20])
+def test_dzt_cut_short_keeps_the_whole_scans(tmp_path, cut):
+    # recording stopped by a flat battery, or a copy that did not finish: same as the other readers
+    traces = np.random.default_rng(1).integers(0, 65535, size=(4, 10)).astype("<u2")
+    p = tmp_path / "cut.dzt"
+    p.write_bytes((dzt_header(10, 16) + traces.tobytes())[:-cut])
+    (r,) = read_dzt(p)
+    np.testing.assert_array_equal(r.data, traces[:3].T.astype(np.float64) - 32768)
+
+
+@pytest.mark.parametrize("epsr", [0.0, 0.2, 1e30, float("nan")])
+def test_dzt_permittivity_no_ground_can_have_is_not_used(tmp_path, epsr):
+    p = tmp_path / "a.dzt"
+    p.write_bytes(dzt_header(10, 16, epsr=epsr) + bytes(80))
+    assert read_dzt(p)[0].velocity_m_per_ns == 0.1  # the program's default, reported as such

@@ -65,6 +65,7 @@ def read_dzt(path: str | Path) -> list[Radargram]:
     if h["rh_data"] == 0:
         offset = HEADER_BLOCK * nchan
     dtype = {8: "<u1", 16: "<u2", 32: "<i4"}[bits]
+    raw = raw[: len(raw) - (len(raw) - offset) % (bits // 8)]  # a cut-short file may end inside a sample
     samples = np.frombuffer(raw, dtype=dtype, offset=offset)
     per_scan = nsamp * nchan
     n_scans = samples.size // per_scan
@@ -76,6 +77,8 @@ def read_dzt(path: str | Path) -> list[Radargram]:
     dt_ns = h["rhf_range"] / nsamp
     dx = 1.0 / h["rhf_spm"] if h["rhf_spm"] > 0 else None
     velocity = C_M_PER_NS / np.sqrt(h["rhf_epsr"]) if h["rhf_epsr"] > 0 else 0.1
+    if not 0.01 <= velocity <= 0.3:  # no ground has it; same limits as the ImpulseRadar reader
+        velocity = 0.1
 
     out = []
     for ch in range(nchan):
