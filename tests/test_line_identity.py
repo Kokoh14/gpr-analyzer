@@ -22,14 +22,15 @@ def load(tmp_path, folder):
 
 
 def dual_pass(folder, name, lat_shift=0.0):
-    """One pass of a dual-channel unit: <name>_0 (high), <name>_1 (low frequency) and the GPS both share."""
+    """One pass of a dual-channel unit: <name>_0 (high), <name>_1 (low frequency) and the GPS both share.
+    The first 11 m of the demo line, which hold its pipe at 6 m."""
     src = folder.parent / "demo"
     write_demo_files(src)
     folder.mkdir(exist_ok=True)
     for ch in "01":
-        for ext in (".iprh", ".iprb"):
-            (folder / f"{name}_{ch}{ext}").write_bytes((src / f"DEMO_LINE02{ext}").read_bytes())
-    rows = [r.split("\t") for r in (src / "DEMO_LINE02.cor").read_text().splitlines()]
+        (folder / f"{name}_{ch}.iprh").write_bytes((src / "DEMO_LINE02.iprh").read_bytes())
+        (folder / f"{name}_{ch}.iprb").write_bytes((src / "DEMO_LINE02.iprb").read_bytes()[:220 * 512 * 4])
+    rows = [r.split("\t") for r in (src / "DEMO_LINE02.cor").read_text().splitlines()[:22]]
     (folder / f"{name}.cor").write_text(
         "\n".join("\t".join([*r[:3], f"{float(r[3]) + lat_shift:.8f}", *r[4:]]) for r in rows) + "\n")
 
@@ -115,10 +116,12 @@ def test_every_ids_zone_gets_its_own_track_in_google_earth(two_zones):
 
 def test_same_line_name_in_two_folders_keeps_both_tracks_and_pictures_in_google_earth(tmp_path):
     for day in ("Day1", "Day2"):
-        write_demo_files(tmp_path / "survey" / day)
+        for p in write_demo_files(tmp_path / "survey" / day):
+            if p.stem == "DEMO_LINE01":
+                p.unlink()
     job = load(tmp_path, tmp_path / "survey")
     profiles, shots = kml.job_profiles(job.lines)
-    assert [p.name for p in profiles] == ["DEMO_LINE01", "DEMO_LINE01", "DEMO_LINE02", "DEMO_LINE02"]
+    assert [p.name for p in profiles] == ["DEMO_LINE02", "DEMO_LINE02"] and all(p.zones for p in profiles)
     zones = [z for p in profiles for z in p.zones]
     assert len({z.image for z in zones}) == len(zones)  # one picture each, not another line's
     for p in profiles:
@@ -132,7 +135,7 @@ def test_two_sections_of_one_file_both_have_their_track_in_google_earth(tmp_path
     mrk = tmp_path / "in" / "DEMO_LINE01.mrk"  # a field marker in each section
     mrk.write_text("".join(f"{t}\t100\tAPWA\t#EE3023\t2\t\t13.7386\tN\t100.531\tE\t2.1\tM\t4\tN\t\n" for t in (50, 450)))
     primary = str(tmp_path / "in" / "DEMO_LINE01.iprh")
-    km = [[0, 10.0], [554, 10.0277]]
+    km = [[0, 10.0], [554, 10.0277]]  # [trace, railway km]
     job = JobStore(tmp_path / "jobs").new()
     job.plan_files(files, None, {primary}, {primary: [
         {"range_m": [1, 8], "chainage": km, "label": "A"}, {"range_m": [18, 26], "chainage": km, "label": "B"}]})

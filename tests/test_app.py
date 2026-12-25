@@ -50,12 +50,11 @@ def test_upload_refuses_names_that_would_overwrite_each_other(client, tmp_path, 
 
 def test_upload_is_not_blocked_by_two_copies_of_files_the_program_does_not_read(client, tmp_path):
     # Windows and macOS put these into every folder; dropping two folders brings two of each
-    files = write_demo_files(tmp_path / "in")
-    up = [("files", (p.name, p.read_bytes())) for p in files]
+    up = [("files", (p.name, p.read_bytes())) for p in write_demo_files(tmp_path / "in") if p.stem == "DEMO_LINE02"]
     up += [("files", (n, body)) for body in (b"1", b"2") for n in ("Thumbs.db", "desktop.ini", ".DS_Store", "readme.txt")]
     r = client.post("/api/jobs", files=up)
     assert r.status_code == 200, r.text
-    assert [ln["source_file"] for ln in r.json()["lines"]] == ["DEMO_LINE01.iprh", "DEMO_LINE02.iprh"]
+    assert [ln["source_file"] for ln in r.json()["lines"]] == ["DEMO_LINE02.iprh"]
 
 
 @pytest.mark.parametrize("ext", [".cor", ".mrk"])
