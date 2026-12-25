@@ -50,7 +50,8 @@ def zone_parts(folder: Path) -> dict[int, list[Path]]:
         nums = {k for k, _ in v}
         gap = [f"LI{ch:02d}{k:04d}.dt" for k in range(min(nums), max(nums)) if k not in nums]
         if gap:
-            raise ValueError(f"{folder}: missing {', '.join(gap)}")
+            raise ValueError(f"{Path(folder).name}: ขาดไฟล์ {', '.join(gap)} ถ้าต่อส่วนที่เหลือเข้าด้วยกัน "
+                             "ระยะทางหลังจุดที่ขาดจะผิด ให้คัดลอกไฟล์มาให้ครบ")
     return {ch: [p for _, p in sorted(v)] for ch, v in sorted(out.items())}
 
 

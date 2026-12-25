@@ -145,4 +145,5 @@ def test_missing_part_in_the_middle_is_not_joined_over(tmp_path):
         read(z / "LI010001.dt")
     from gpr_analyzer.app.folders import scan_folder
     (row,) = scan_folder(z)["lines"]
-    assert row["status"] == "error" and "0002" in row["issues"][0]["text"]
+    assert row["status"] == "error"
+    assert [i["code"] for i in row["issues"]] == ["missing_part"] and "ขาดไฟล์ LI010002.dt" in row["issues"][0]["text"]
