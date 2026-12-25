@@ -65,6 +65,15 @@ def test_depth_geometry_and_texture_do_not_mutate_analysis(tmp_path):
     np.testing.assert_array_equal(original, ln.result.analysis.data)
 
 
+def test_rows_where_the_receiver_had_no_fix_do_not_bend_the_curtain(tmp_path):
+    good = [{**g, "quality": 4} for g in GPS]
+    lost = {"trace": 7, "lat": 13.4, "lon": 100.9, "quality": 0}  # NMEA 0 = no fix; 100 km away
+    xy = [scene3d.survey_scene(job(tmp_path, [line(gps=g)]))["lines"][0]["xy_m"] for g in (good, [*good, lost])]
+    assert xy[0] == xy[1]
+    # a unit that writes 0 in every row still gets its curtain, as before
+    assert scene3d.survey_scene(job(tmp_path, [line(gps=[{**g, "quality": 0} for g in GPS])]))["lines"]
+
+
 def test_missing_and_bad_gps_are_explicit_and_never_arranged_automatically(tmp_path):
     invalid = [{"trace": 0, "lat": float("nan"), "lon": 1}, {"trace": 2, "lat": 91, "lon": 100},
                {"trace": -1, "lat": 13, "lon": 100}, {"trace": 0, "lat": 0, "lon": 0}]
