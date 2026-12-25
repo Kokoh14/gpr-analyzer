@@ -6,6 +6,7 @@ from gpr_analyzer.detect.risk import (
     assess_collapse_risk,
     geometric_hazard,
     grade_from_score,
+    velocity_depth_uncertainty,
 )
 
 
@@ -78,3 +79,48 @@ def test_road_criteria_out_of_scope_when_deep():
 def test_no_width_means_no_grade():
     r = assess_collapse_risk(1.0, None, Confidence.MEDIUM, RiskContext(material="sand", consequence=2))
     assert r.grade is None and any(e.code == "no_width" for e in r.reasons)
+
+
+# The next tests walk both sides of every threshold written in docs/detect.md: a grade decides whether a road is closed.
+@pytest.mark.parametrize("material, width, steps", [
+    ("sand", 1.2, [(0.3, 4), (0.31, 3), (1.0, 3), (1.01, 2), (2.0, 2), (2.01, 1)]),
+    ("clay", 2.0, [(0.2, 4), (0.21, 3)]),
+    ("clay", 1.2, [(0.7, 3), (0.71, 2), (1.5, 2), (1.51, 1)]),
+    ("rock", 1.2, [(0.49, 4), (0.5, 3), (0.99, 3), (1.0, 2), (1.99, 2), (2.0, 1)]),
+])
+def test_hazard_changes_exactly_at_the_documented_ratios(material, width, steps):
+    assert [geometric_hazard(ratio * width, width, material)[0] for ratio, _ in steps] == [h for _, h in steps]
+
+
+def test_shallow_or_wide_cavities_in_soil_are_lifted_exactly_from_the_documented_sizes():
+    assert [geometric_hazard(c, 0.1, "sand")[0] for c in (0.3, 0.31)] == [4, 1]  # cover up to 0.3 m
+    assert [geometric_hazard(5.0, w, "clay")[0] for w in (1.49, 1.5)] == [1, 3]  # width from 1.5 m
+    assert geometric_hazard(0.3, 0.1, "rock")[0] == 1  # not in rock
+
+
+def test_environment_factors_move_the_likelihood_as_documented():
+    flags = ["groundwater", "old_pipes", "recent_rain", "heavy_traffic", "past_collapse"]
+
+    def grade(n, **kw):
+        ctx = RiskContext(material="clay", consequence=2, depth_uncertainty=0.0, **{f: True for f in flags[:n]}, **kw)
+        r = assess_collapse_risk(1.0, 1.0, Confidence.HIGH, ctx)  # ratio 1.0 in clay: H2
+        return r.environment_modifier, r.likelihood, r.score
+
+    assert [grade(n) for n in range(5)] == [(-1, 1, 2), (0, 2, 4), (0, 2, 4), (1, 3, 6), (1, 3, 6)]
+    assert grade(0, pavement="sag") == (0, 3, 6)  # a factor, and one more for the sag itself
+    assert grade(2, pavement="cracked") == (1, 3, 6)
+
+
+def test_unknown_consequence_is_a_main_road_and_depth_error_is_bounded():
+    assert assess_collapse_risk(0.8, 1.0, Confidence.MEDIUM, RiskContext(material="sand")).consequence == 3
+    assert [velocity_depth_uncertainty(0.1, s) for s in (None, 0.0, 0.001, 0.03, 0.09)] == \
+        pytest.approx([0.2, 0.2, 0.05, 0.3, 0.5])
+
+
+def test_rock_roof_and_deep_soil_warnings_start_at_the_documented_sizes():
+    def warns(code, cover, width, material):
+        r = assess_collapse_risk(cover, width, Confidence.HIGH, RiskContext(material=material, depth_uncertainty=0.0))
+        return code in {e.code for e in r.reasons}
+
+    assert [warns("waltham_span", 2.0, w, "rock") for w in (2.0, 2.01)] == [False, True]
+    assert [warns("shallow_criteria_out_of_scope", c, 1.0, "sand") for c in (1.5, 1.51)] == [False, True]
