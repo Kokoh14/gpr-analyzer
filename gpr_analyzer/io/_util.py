@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 C_M_PER_NS = 0.299792458
@@ -33,9 +34,10 @@ def to_float(value: str | None) -> float | None:
     if not token:
         return None
     try:
-        return float(token[0].replace(",", "."))
+        number = float(token[0].replace(",", "."))
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def sibling(path: Path, suffix: str) -> Path:
