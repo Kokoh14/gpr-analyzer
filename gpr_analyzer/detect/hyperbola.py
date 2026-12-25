@@ -163,8 +163,10 @@ def find_hyperbolas(r: Radargram, params: HyperbolaParams | None = None,
             clean = np.flatnonzero(~skip)
             if clean.size == 0:
                 continue
-            x0 = int(clean[np.argmin(np.abs(clean - x0))])
-            s0 = max(0, s0 - per) + int(np.argmax(c[max(0, s0 - per):s0 + per + 1, x0]))
+            near = np.abs(clean - x0)
+            col = c[max(0, s0 - per):s0 + per + 1]
+            x0 = int(max(clean[near == near.min()], key=lambda x: col[:, x].max()))  # of two, the brighter one
+            s0 = max(0, s0 - per) + int(np.argmax(col[:, x0]))
         if taken[s0, x0]:
             continue
         t0 = s0 * r.dt_ns - p.time_zero_ns

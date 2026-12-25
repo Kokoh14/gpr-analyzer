@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from gpr_analyzer.app import chainage, folders, geo, kml, scene3d, triage, volume3d
-from gpr_analyzer.app.files import safe_name
+from gpr_analyzer.app.files import READ_EXTENSIONS, safe_name
 from gpr_analyzer.app.compare import TEMPLATE_CSV
 from gpr_analyzer.app.jobs import IMAGE_TYPES, VIEWS, Job, JobStore
 
@@ -42,6 +43,13 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
             response.headers["Cache-Control"] = "no-cache"
         return response
 
+    @app.middleware("http")
+    async def own_page_only(request, call_next):  # a site open in the same browser must not drive the program
+        origin = request.headers.get("origin")
+        if origin and urlsplit(origin).netloc != request.headers.get("host"):
+            return JSONResponse({"detail": "คำสั่งมาจากเว็บอื่น ไม่ใช่หน้าของโปรแกรมนี้"}, 403)
+        return await call_next(request)
+
     def job(job_id: str) -> Job:
         try:
             return store.get(job_id)
@@ -66,6 +74,14 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
 
     @app.post("/api/jobs")
     def create_job(files: list[UploadFile] = File(...), workspace: str = Form("")) -> dict:
+        names: dict[str, str] = {}  # all uploads share one folder; Windows takes A.iprh and a.iprh for the same file
+        for f in files:
+            name = f.filename or "upload.bin"
+            key = safe_name(name).lower()
+            if key in names and Path(key).suffix in READ_EXTENSIONS:  # two Thumbs.db do no harm
+                raise HTTPException(400, f"ชื่อไฟล์ซ้ำกัน: {names[key]} กับ {name} ไฟล์หลังจะทับไฟล์แรก จึงยังไม่ได้อ่านไฟล์ใด "
+                                         "ให้เปลี่ยนชื่อ หรือใช้ปุ่มเลือกโฟลเดอร์แทนการลากไฟล์")
+            names[key] = name
         j = store.new()
         if workspace:
             try:

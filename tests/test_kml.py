@@ -124,3 +124,8 @@ def test_real_viewpoint_export_is_reproduced_byte_for_byte():
         ours.marks = ours.marks[:len(p.marks)]  # markers added in the field after the export are not in it
         profiles.append(ours)
     assert kml.build_kml(profiles) == theirs
+
+
+def test_damaged_kmz_is_reported_not_a_crash():
+    with pytest.raises(ValueError, match="KMZ"):
+        kml.parse(b"PK\x03\x04 copy that did not finish")

@@ -222,9 +222,13 @@ def check_ids(primary: Path) -> dict[str, Any]:
     The map track places the n-th GPS fix of a part evenly along that part (the exact trace of each fix
     is only known after reading the data, which processing does).
     """
-    parts = zone_parts(primary.parent)
     out: dict[str, Any] = {"issues": []}
     iss = out["issues"]
+    try:
+        parts = zone_parts(primary.parent)
+    except ValueError as e:
+        iss.append(_issue("error", "missing_part", str(e)))
+        return out
     heads = {ch: [read_ids_header(p) for p in files] for ch, files in parts.items()}
     counts = {ch: sum(h["n_traces"] for h in hs) for ch, hs in heads.items()}
     first = heads[min(heads)][0]

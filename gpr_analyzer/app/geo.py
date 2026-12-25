@@ -30,6 +30,9 @@ def trace_positions(gps: list[dict[str, Any]] | None, n_traces: int) -> tuple[np
     """(lat, lon) for every trace from the GPS rows, or None when there are fewer than two usable fixes."""
     rows = [r for r in (gps or []) if r.get("lat") is not None and r.get("lon") is not None
             and abs(r["lat"]) <= 90 and abs(r["lon"]) <= 180 and (r["lat"], r["lon"]) != (0.0, 0.0)]
+    fixed = [r for r in rows if r.get("quality") != 0]  # NMEA 0 = the receiver had no fix
+    if len(fixed) >= 2:
+        rows = fixed
     if len(rows) < 2:
         return None
     rows.sort(key=lambda r: r["trace"])

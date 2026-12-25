@@ -99,3 +99,50 @@ def test_api_compare_flow_and_reopen(tmp_path):
     all_lines = c2.get("/api/compare/export/comparison_lines_all.csv").text
     assert jid in all_lines
     assert c2.get("/api/jobs/..%2F..%2Fetc").status_code == 404
+
+
+@pytest.fixture()
+def job(tmp_path):
+    from gpr_analyzer.app.demo import write_demo_files
+    from gpr_analyzer.app.jobs import JobStore
+
+    j = JobStore(tmp_path / "jobs").new()
+    j.load([p for p in write_demo_files(tmp_path / "in") if p.stem == "DEMO_LINE02"])
+    return j
+
+
+def _rows(job):
+    return job.comparison_json()["lines"]["L1"]["rows"]
+
+
+def test_verdict_does_not_pass_to_the_picks_of_a_new_reference_file(job):
+    job.import_ref_csv("L1", b"label,distance (m),depth (m)\nold,6.0,0.8\n", "viewpoint")
+    job.set_verdict("L1", "ref:R1", "partial", "half seen")
+    job.import_ref_csv("L1", b"label,distance (m),depth (m)\nother,18.5,3.9\n", "viewpoint", replace=True)
+    (row,) = [r for r in _rows(job) if r["ref_id"]]
+    assert (row["label"], row["verdict"], row["verdict_by_user"], row["note"]) == ("other", "missed", False, "")
+
+
+def test_verdict_of_a_deleted_zone_does_not_pass_to_the_next_one(job):
+    a = {"trace_start": 10, "trace_end": 40, "time_top_ns": 60, "time_bottom_ns": 70}
+    first = job.add_zone("L1", a).zone_id
+    job.set_verdict("L1", f"zone:{first}", "extra_false", "noise")
+    job.add_ref_pick("L1", {"x_start": 1, "top": 3.5, "match_zone": first})
+    job.delete_zone("L1", first)
+    second = job.add_zone("L1", {**a, "trace_start": 300, "trace_end": 330}).zone_id
+    assert second == first  # the number is given out again
+    row = next(r for r in _rows(job) if r["zone_id"] == second)
+    assert row["kind"] == "ours_only" and not row["verdict_by_user"] and row["note"] == ""
+
+
+def test_verdicts_follow_the_place_not_the_letter_when_a_line_is_reprocessed(job):
+    at = {z.zone_id: (z.trace_start + z.trace_end) / 2 for z in job.line("L1").zones}
+    pipe = min(at, key=lambda k: abs(at[k] - 120))  # 6 m
+    job.set_verdict("L1", f"zone:{pipe}", "extra_real", "pipe at 6 m")
+    job.reprocess("L1", {"velocity_m_per_ns": 0.119})  # same ground, same zones
+    row = next(r for r in _rows(job) if r["verdict_by_user"])
+    z = job.line("L1").zone(row["zone_id"])
+    assert z.trace_start < 120 < z.trace_end and row["note"] == "pipe at 6 m"
+    job.reprocess("L1", {"velocity_m_per_ns": 0.05, "background": "none"})  # the pipe is not found this time
+    assert not any(z.trace_start < 120 < z.trace_end and z.suspected_type == "pipe_point" for z in job.line("L1").zones)
+    assert not any(r["verdict_by_user"] for r in _rows(job))

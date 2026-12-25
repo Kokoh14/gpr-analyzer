@@ -8,6 +8,9 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
+from gpr_analyzer.app import triage  # noqa: E402
+from gpr_analyzer.app.demo import write_demo_files  # noqa: E402
+from gpr_analyzer.app.jobs import JobStore  # noqa: E402
 from gpr_analyzer.app.server import create_app  # noqa: E402
 from gpr_analyzer.app.triage import moisture_screen  # noqa: E402
 
@@ -62,3 +65,20 @@ def test_queue_and_decisions(client):
     assert client.post(f"/api/jobs/{jid}/lines/{a['line_id']}/screen/{a['id']}", json={"decision": "maybe"}).status_code == 400
     labels = [json.loads(x) for x in client.get(f"/api/jobs/{jid}/labels.jsonl").text.splitlines()]
     assert labels[-1]["action"] == "screen" and labels[-1]["after"]["decision"] == "normal"
+
+
+def test_depths_in_the_queue_are_the_depths_of_the_rest_of_the_program(tmp_path):
+    # 0.4 m between transmitter and receiver: v t / 2 would show the same echo up to 0.2 m too shallow
+    files = write_demo_files(tmp_path / "in")
+    for p in files:
+        if p.suffix == ".iprh":
+            p.write_text(p.read_text() + "ANTENNA SEPARATION: 0.4\n")
+    job = JobStore(tmp_path / "jobs").new()
+    job.load(files)
+    items = [i for i in triage.build_queue(job)["items"] if i["kind"] != "zone"]
+    assert items
+    for it in items:
+        ln = job.line(it["line_id"])
+        for edge in ("top", "bottom"):
+            shown, t = it[f"depth_{edge}_m"], it[f"time_{edge}_ns"]
+            assert shown == pytest.approx(job.geom(ln).depth(t), abs=0.011), (it["kind"], edge)

@@ -26,8 +26,15 @@ def snapshot(job: Any) -> Any:
 
 
 def _fixes(ln: Any) -> list[dict]:
+    """Usable fixes; rows where the receiver had no fix (NMEA quality 0) only when nothing better is left."""
+    rows = ln.raw.metadata.get("gps") or []
+    fixed = _usable(ln, [g for g in rows if g.get("quality") != 0])
+    return fixed if len(fixed) >= 2 else _usable(ln, rows)
+
+
+def _usable(ln: Any, rows: list[dict]) -> list[dict]:
     out = {}
-    for g in ln.raw.metadata.get("gps") or []:
+    for g in rows:
         try:
             tr, lat, lon = float(g["trace"]), float(g["lat"]), float(g["lon"])
             if not all(math.isfinite(v) for v in (tr, lat, lon)):

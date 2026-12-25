@@ -32,6 +32,38 @@ def test_sort_files_pairs_and_companions(tmp_path):
     assert safe_name("..\\..\\evil/../x y.iprb") == "x y.iprb"
 
 
+def test_upload_keeps_thai_file_names():
+    # Thai vowels above/below and tone marks are not \w; dropping them also made different names equal
+    for name in ("เส้นที่ 1.dzt", "ถนนพระราม 9 ขาเข้า.iprh", "ปี.dzt", "ปู.dzt"):
+        assert safe_name(name) == name
+
+
+@pytest.mark.parametrize("second", ["แนว[1]", "แนว(1)"], ids=["same after cleaning", "same name"])
+def test_upload_refuses_names_that_would_overwrite_each_other(client, tmp_path, second):
+    raw = {p.name: p.read_bytes() for p in write_demo_files(tmp_path / "in")}
+    up = [("files", (stem + ext, raw[demo + ext])) for stem, demo in (("แนว(1)", "DEMO_LINE01"), (second, "DEMO_LINE02"))
+          for ext in (".iprh", ".iprb")]
+    r = client.post("/api/jobs", files=up)
+    assert r.status_code == 400 and f"{second}.iprh" in r.json()["detail"], r.text
+    assert client.get("/api/jobs").json() == []  # nothing half loaded
+
+
+def test_upload_is_not_blocked_by_two_copies_of_files_the_program_does_not_read(client, tmp_path):
+    # Windows and macOS put these into every folder; dropping two folders brings two of each
+    up = [("files", (p.name, p.read_bytes())) for p in write_demo_files(tmp_path / "in") if p.stem == "DEMO_LINE02"]
+    up += [("files", (n, body)) for body in (b"1", b"2") for n in ("Thumbs.db", "desktop.ini", ".DS_Store", "readme.txt")]
+    r = client.post("/api/jobs", files=up)
+    assert r.status_code == 200, r.text
+    assert [ln["source_file"] for ln in r.json()["lines"]] == ["DEMO_LINE02.iprh"]
+
+
+@pytest.mark.parametrize("ext", [".cor", ".mrk"])
+def test_upload_refuses_two_gps_or_marker_files_of_one_name(client, tmp_path, ext):
+    up = [("files", (p.name, p.read_bytes())) for p in write_demo_files(tmp_path / "in") if p.suffix != ".cor"]
+    r = client.post("/api/jobs", files=[*up, ("files", (f"DEMO_LINE01{ext}", b"1")), ("files", (f"demo_line01{ext}", b"2"))])
+    assert r.status_code == 400 and f"demo_line01{ext}" in r.json()["detail"]
+
+
 def test_upload_review_labels_export(client, tmp_path):
     files = write_demo_files(tmp_path / "in") + [tmp_path / "in" / "mystery.dat"]
     files[-1].write_bytes(b"\x00" * 100)

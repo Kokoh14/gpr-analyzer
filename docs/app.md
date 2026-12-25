@@ -13,7 +13,8 @@ gpr-analyzer-app --workdir D:/gpr-jobs --port 8800 --no-browser
 ```
 
 A small FastAPI server on the user's own computer plus one HTML/JS page (`gpr_analyzer/app/static/`).
-Nothing is uploaded anywhere else. It answers the "desktop app or web app" question with both: it is
+Nothing is uploaded anywhere else, and the server answers only its own page: requests with another site's
+`Host` or `Origin` are refused. It answers the "desktop app or web app" question with both: it is
 started like a program, and the screen is a web page.
 
 Flow: choose the data folder (system folder dialog, or the in-page browser `/api/fs`) → completeness check

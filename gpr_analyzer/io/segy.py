@@ -86,6 +86,9 @@ def read_segy(path: str | Path, dt_unit: str = "auto") -> list[Radargram]:
     else:
         dtype = {2: "i4", 3: "i2", 5: "f4", 8: "i1"}[fmt]
         data = body.view(f"{endian}{dtype}")
+    bad = data.size - int(np.isfinite(data).sum())
+    if bad:
+        raise ValueError(f"{path}: {bad} of {data.size} samples are not numbers (NaN or infinity)")
     headers = buf[:, :TRACE_HEADER_BYTES].copy()
     cdp_x = headers[:, 180:184].copy().view(f"{endian}i4").ravel()
     cdp_y = headers[:, 184:188].copy().view(f"{endian}i4").ravel()

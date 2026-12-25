@@ -24,7 +24,7 @@ def _long_reference(mask, length, max_dip, n_slopes=None):  # the original shear
     if not mask.any():
         return out
     for slope in np.linspace(-max_dip, max_dip, n_slopes):
-        shift = np.round(slope * (x - n_t / 2)).astype(int)
+        shift = np.round(slope * (x - (n_t - 1) / 2)).astype(int)
         rows = np.arange(n_s)[:, None] + shift[None, :]
         valid = (rows >= 0) & (rows < n_s)
         sheared = np.zeros_like(mask)
@@ -49,6 +49,21 @@ def test_long_reflectors_match_the_original_algorithm():
         dip = float(rng.choice([0.0, 0.05, 0.2, 0.6]))
         assert np.array_equal(_row_runs_at_least(mask, length), _runs_reference(mask, length)), trial
         assert np.array_equal(long_reflectors(mask, length, dip), _long_reference(mask, length, dip)), trial
+
+
+def test_wide_sections_match_the_original_algorithm_too():
+    # from 128 traces up most slopes are ruled out on every n-th trace; runs just long enough must survive that
+    rng = np.random.default_rng(2)
+    for trial in range(25):
+        n_s, n_t = int(rng.integers(20, 60)), int(rng.integers(260, 420))
+        length = n_t // 2
+        mask = rng.random((n_s, n_t)) < rng.choice([0.0, 0.1, 0.4])
+        for extra in (-1, 0, 1):
+            x0 = int(rng.integers(0, n_t - length))
+            x = np.arange(x0, x0 + length + extra)
+            row = np.round(rng.integers(5, n_s - 5) + rng.uniform(-0.03, 0.03) * (x - n_t / 2)).astype(int)
+            mask[np.clip(row, 0, n_s - 1), x] = True
+        assert np.array_equal(long_reflectors(mask, length, 0.04), _long_reference(mask, length, 0.04)), trial
 
 
 def test_lines_in_parallel_give_the_same_result(tmp_path, monkeypatch):

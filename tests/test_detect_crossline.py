@@ -106,3 +106,28 @@ def test_lines_without_rtk_fixed_gps_are_not_compared():
 def test_local_xy_metres():
     xy = local_xy(np.array([13.75, 13.75 + 1e-5]), np.array([100.5, 100.5]), 13.75, 100.5)
     assert np.allclose(xy[1], [0.0, 1.11], atol=0.01)
+
+
+def status(a_zone, b_zones=(), **kw):
+    return run([a_zone], list(b_zones), **kw)[("A", "A1")].status
+
+
+def test_depth_tolerance_is_a_fifth_of_the_depth_but_at_least_15_cm():
+    deep, shallow = zone("A1", "A", 8, 12, 3.0, 3.4), zone("A1", "A", 8, 12, 0.3, 0.5)  # 0.64 m and 0.15 m
+    assert [status(deep, [zone("B1", "B", 9, 11, t, t + 0.3)]) for t in (4.0, 4.1)] == ["confirmed", "contradicted"]
+    assert [status(shallow, [zone("B1", "B", 9, 11, t, t + 0.1)]) for t in (0.64, 0.7)] == ["confirmed", "contradicted"]
+
+
+def test_neighbour_must_pass_over_the_middle_half_of_the_zone():
+    # 4 m wide zone, 0.5 m GPS error: judged up to 0.5 m beside it
+    assert [status(zone("A1", "A", 8, 12, 1.0, 1.5), gap=g) for g in (0.49, 0.6)] == ["contradicted", "not_assessed"]
+
+
+def test_same_zone_is_looked_for_within_its_width_plus_gps_error_and_half_a_metre():
+    # centre at 10 m, half width 2 m: up to 13.46 m along a neighbour 0.5 m away
+    found = [status(zone("A1", "A", 8, 12, 1.0, 1.5), [zone("B1", "B", x, x + 1, 1.0, 1.5)]) for x in (13.4, 13.6)]
+    assert found == ["confirmed", "contradicted"]
+
+
+def test_excluded_section_elsewhere_on_the_neighbour_does_not_matter():
+    assert status(zone("A1", "A", 8, 12, 1.0, 1.5), excluded=[(0, 50), (900, 999)]) == "contradicted"

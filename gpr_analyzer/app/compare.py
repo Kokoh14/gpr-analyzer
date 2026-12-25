@@ -139,6 +139,28 @@ def next_ref_id(picks: list[dict[str, Any]]) -> str:
     return f"R{k}"
 
 
+def drop_picks(ls: dict[str, Any], gone: list[dict[str, Any]]) -> None:
+    """Remove picks together with their verdicts: the next picks get the same numbers."""
+    for p in gone:
+        ls["picks"].remove(p)
+        ls["verdicts"].pop(f"ref:{p['ref_id']}", None)
+
+
+def move_zones(ls: dict[str, Any], new_id: dict[str, str | None]) -> None:
+    """Carry verdicts and forced pairs over to the zones' new ids; a zone without one is gone, and so are its."""
+    verdicts = {}
+    for key, v in ls["verdicts"].items():
+        kind, _, ident = key.partition(":")
+        if kind == "zone":
+            ident = new_id.get(ident)
+        if ident is not None:
+            verdicts[f"{kind}:{ident}"] = v
+    ls["verdicts"] = verdicts
+    for p in ls["picks"]:
+        if p.get("match_zone") not in (None, "none"):
+            p["match_zone"] = new_id.get(p["match_zone"])
+
+
 def pick_box(p: dict[str, Any], g: LineGeom, ref_velocity: float | None) -> tuple[float, float, float, float]:
     """(trace_start, trace_end, time_top_ns, time_bottom_ns) on our grid."""
     return (g.trace(p["x_start"], p["x_unit"]), g.trace(p["x_end"], p["x_unit"]),

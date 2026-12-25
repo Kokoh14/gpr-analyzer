@@ -22,6 +22,15 @@ def test_rejects_bad_input():
         Radargram(np.zeros((3, 3)), dt_ns=0)
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 0.0, -0.05])
+def test_rejects_time_and_trace_steps_that_are_not_lengths(bad):
+    # a damaged header must not become depths of nan m or distances that run backwards
+    with pytest.raises(ValueError, match="dt_ns"):
+        Radargram(np.zeros((3, 3)), dt_ns=bad)
+    with pytest.raises(ValueError, match="dx_m"):
+        Radargram(np.zeros((3, 3)), dt_ns=1, dx_m=bad)
+
+
 def test_copy_with_does_not_share_metadata():
     r = Radargram(np.zeros((4, 4)), dt_ns=1, metadata={"a": 1})
     r2 = r.copy_with(velocity_m_per_ns=0.12)

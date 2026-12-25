@@ -768,6 +768,7 @@ class Job:
             raise ValueError("automatic zones are rejected, not deleted, so the decision is kept")
         z = ln.zone(zone_id)
         ln.zones.remove(z)
+        cmp.move_zones(cmp.line_state(self.comparison, line_id), {x.zone_id: x.zone_id for x in ln.zones})
         self._label("delete", ln, zone_id, z.to_dict(), None)
 
     def reprocess(self, line_id: str, options: dict[str, Any]) -> LineState:
@@ -782,6 +783,7 @@ class Job:
             ln.options = previous
             raise
         carried, dropped = carry_reviews(ln, old, old_auto)
+        cmp.move_zones(cmp.line_state(self.comparison, line_id), {z.zone_id: _same_place(z, ln.zones) for z in old})
         self.apply_cross_line()
         if ln.status == "redo":
             ln.status = "pending"
@@ -814,7 +816,8 @@ class Job:
                                                             crossline.CrossLineParams().max_length_mismatch)
             ln.zones = [_without_cross_line(z) if z.review == "auto" else z for z in ln.zones]
             tracks.append(crossline.LineTrack(
-                line_id=ln.line_id, source=ln.source_file, channel=ln.channel, xy=xy, dx_m=a.dx_m, gps_ok=ok,
+                line_id=ln.line_id, source=str(kml.pass_key(ln)), channel=ln.raw.metadata.get("channel"), xy=xy,
+                dx_m=a.dx_m, gps_ok=ok,
                 rtk_fixed=crossline.all_rtk_fixed(ln.raw.metadata.get("gps")),
                 zones=[z for z in ln.zones if z.review != "rejected" and not ln.excluded(z)],
                 excluded=[(sc["trace_start"], sc["trace_end"]) for sc in ln.sections]))
@@ -1255,7 +1258,7 @@ class Job:
             p = by_name.get(kml.profile_name(ln.source_file))
             ls = cmp.line_state(self.comparison, ln.line_id)
             if replace:
-                ls["picks"] = [q for q in ls["picks"] if not q["note"].startswith(kml.KML_NOTE)]
+                cmp.drop_picks(ls, [q for q in ls["picks"] if q["note"].startswith(kml.KML_NOTE)])
             if p is None:
                 continue
             pos = ln.positions()
@@ -1290,7 +1293,7 @@ class Job:
             write_segy(a, path)
         elif fmt == "csv":
             path = out / f"{line_id}_processed.csv"
-            x = a.distance_axis()
+            x = a.distance_axis() + ln.offset_m
             head = "time_ns\\" + ("distance_m" if a.dx_m is not None else "trace")
             with path.open("w", encoding="utf-8") as f:
                 f.write(head + "," + ",".join(f"{v:g}" for v in x) + "\n")
@@ -1373,15 +1376,14 @@ class Job:
         p = next((p for p in ls["picks"] if p["ref_id"] == ref_id), None)
         if p is None:
             raise KeyError(ref_id)
-        ls["picks"].remove(p)
-        ls["verdicts"].pop(f"ref:{ref_id}", None)
+        cmp.drop_picks(ls, [p])
         self._label("reference_pick_delete", ln, None, p, None)
 
     def import_ref_csv(self, line_id: str, data: bytes, source: str, replace: bool = False) -> dict[str, Any]:
         ln, ls = self._ref_line(line_id)
         raw, warnings = cmp.parse_picks_csv(data, source)
         if replace:
-            ls["picks"] = [p for p in ls["picks"] if p["source"] != source]
+            cmp.drop_picks(ls, [p for p in ls["picks"] if p["source"] == source])
         added = []
         for d in raw:
             p = cmp.clean_pick(d, cmp.next_ref_id(ls["picks"]))
@@ -1549,6 +1551,12 @@ def _iou(a: Zone, b: Zone) -> float:
     inter = w * h
     area = lambda z: (z.trace_end - z.trace_start + 1) * max(z.time_bottom_ns - z.time_top_ns, 1e-9)  # noqa: E731
     return inter / (area(a) + area(b) - inter)
+
+
+def _same_place(z: Zone, zones: list[Zone], min_iou: float = 0.5) -> str | None:
+    """Id of the zone covering most of z's box, or None when none covers enough of it (as carry_reviews)."""
+    best = max(zones, key=lambda x: _iou(z, x), default=None)
+    return best.zone_id if best is not None and _iou(z, best) >= min_iou else None
 
 
 def carry_reviews(ln: LineState, old: list[Zone], old_auto: set[str], min_iou: float = 0.5

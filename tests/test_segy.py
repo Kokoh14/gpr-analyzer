@@ -60,3 +60,13 @@ def test_rejects_unknown_format(tmp_path):
     p.write_bytes(_segy(99, b"", 1, 1, 1))
     with pytest.raises(ValueError):
         read_segy(p)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_samples_that_are_not_numbers_are_reported(tmp_path, bad):
+    # one of them used to stop the whole line with "cannot estimate frequency: empty spectrum"
+    data = np.ones((20, 7))
+    data[3, 2] = bad
+    write_segy(Radargram(data, dt_ns=0.25), tmp_path / "a.sgy")
+    with pytest.raises(ValueError, match="a.sgy: 1 of 140 samples"):
+        read_segy(tmp_path / "a.sgy")

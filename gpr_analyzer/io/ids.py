@@ -39,12 +39,19 @@ def zone_name(path: Path) -> str:
 
 
 def zone_parts(folder: Path) -> dict[int, list[Path]]:
-    """Channel number -> its .dt parts in order."""
+    """Channel number -> its .dt parts in order. ValueError when a part between two others is missing:
+    joining over the gap would move everything after it."""
     out: dict[int, list[tuple[int, Path]]] = {}
     for p in Path(folder).iterdir():
         m = _NAME.match(p.name)
         if m and p.is_file():
             out.setdefault(int(m.group(1)), []).append((int(m.group(2)), p))
+    for ch, v in sorted(out.items()):
+        nums = {k for k, _ in v}
+        gap = [f"LI{ch:02d}{k:04d}.dt" for k in range(min(nums), max(nums)) if k not in nums]
+        if gap:
+            raise ValueError(f"{Path(folder).name}: ขาดไฟล์ {', '.join(gap)} ถ้าต่อส่วนที่เหลือเข้าด้วยกัน "
+                             "ระยะทางหลังจุดที่ขาดจะผิด ให้คัดลอกไฟล์มาให้ครบ")
     return {ch: [p for _, p in sorted(v)] for ch, v in sorted(out.items())}
 
 

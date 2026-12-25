@@ -51,6 +51,8 @@ def read_dt1(path: str | Path) -> list[Radargram]:
         stride = len(raw) // n_traces_hdr
         if (stride - TRACE_HEADER_BYTES) == 4 * n_pts:
             bytes_per_sample = 4
+    if len(raw) >= TRACE_HEADER_BYTES and np.frombuffer(raw, "<f4", 6)[5] == 4:
+        bytes_per_sample = 4  # a file cut short does not fit the trace count, but its trace headers say int32
     stride = TRACE_HEADER_BYTES + n_pts * bytes_per_sample
     n_traces = len(raw) // stride
 
@@ -61,7 +63,7 @@ def read_dt1(path: str | Path) -> list[Radargram]:
     positions = trace_headers[:, 1].astype(np.float64)
     step = to_float(header.get("STEP SIZE USED"))
     if not step and n_traces > 1:
-        step = float(np.median(np.diff(positions))) or None
+        step = float(np.median(np.diff(positions)))
 
     meta = {
         "format": "sensoft_dt1",
@@ -73,7 +75,8 @@ def read_dt1(path: str | Path) -> list[Radargram]:
         "trace_positions": positions,
         "trace_headers": {name: trace_headers[:, i].copy() for i, name in enumerate(TRACE_HEADER_FIELDS) if not name.startswith("_")},
     }
-    return [Radargram(data, dt_ns=window / (n_pts - 1), dx_m=step, metadata=meta)]
+    # a line recorded towards its start has a negative step; distances here always count from the first trace
+    return [Radargram(data, dt_ns=window / (n_pts - 1), dx_m=abs(step) if step else None, metadata=meta)]
 
 
 __all__ = ["read_dt1"]

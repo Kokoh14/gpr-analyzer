@@ -25,11 +25,15 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     try:
         import uvicorn
+        from starlette.middleware.trustedhost import TrustedHostMiddleware
 
         from gpr_analyzer.app.server import create_app
     except ImportError as e:
         raise SystemExit(f"gpr-analyzer-app: missing dependency ({e.name}); install with: pip install -e .[app]")
     app = create_app(args.workdir.expanduser())
+    if args.host in ("127.0.0.1", "localhost"):
+        # a site can point its own name at 127.0.0.1 (DNS rebinding) and would read folders and jobs from here
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     url = f"http://{args.host}:{args.port}/"
     print(f"GPR Analyzer: {url}  (jobs in {args.workdir})  Ctrl+C to stop")
     if not args.no_browser:

@@ -134,3 +134,16 @@ def test_scan_and_app_job(zone):
     j = c.get(f"/api/jobs/{jid}").json()
     assert [x["line_id"] for x in j["lines"]] == ["L1-ch1", "L1-ch2", "L1-ch3"]
     assert "North_0140to10500_ob" in c.get(f"/api/jobs/{jid}/log.txt").text
+
+
+def test_missing_part_in_the_middle_is_not_joined_over(tmp_path):
+    # without part 2, part 3 would follow part 1 directly and every distance after it would be short by part 2
+    z = make_zone(tmp_path / "A.ZON", parts=(40, 40, 40))
+    for p in z.glob("LI0?0002.*"):
+        p.unlink()
+    with pytest.raises(ValueError, match="0002"):
+        read(z / "LI010001.dt")
+    from gpr_analyzer.app.folders import scan_folder
+    (row,) = scan_folder(z)["lines"]
+    assert row["status"] == "error"
+    assert [i["code"] for i in row["issues"]] == ["missing_part"] and "ขาดไฟล์ LI010002.dt" in row["issues"][0]["text"]

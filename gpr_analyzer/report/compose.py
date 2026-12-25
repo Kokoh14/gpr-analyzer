@@ -115,10 +115,6 @@ def fmt(x: float | None, nd: int = 2) -> str:
     return "–" if x is None else f"{x:.{nd}f}"
 
 
-def _ids(zones: list[Zone]) -> str:
-    return ", ".join(z.zone_id for z in zones)
-
-
 class _Composer:
     def __init__(self, survey: SurveyResult, lang: str, figures: bool, signoff: Signoff | None = None) -> None:
         self.s = survey
@@ -139,6 +135,11 @@ class _Composer:
 
     def action(self, z: Zone) -> str:
         return self.actions[id(z)]
+
+    def ids(self, zones: list[Zone]) -> str:
+        """'A, B'; with several lines 'L1:A, L2:A', because every line starts again at A."""
+        many = len(self.s.lines) > 1
+        return ", ".join(f"{z.line_id}:{z.zone_id}" if many else z.zone_id for z in zones)
 
     def real_zones(self) -> list[Zone]:
         return [z for z in self.s.zones if not z.is_artifact and z.review != "rejected"]
@@ -164,7 +165,7 @@ class _Composer:
         self.blocks.append(Heading(self.t("sum_action_counts"), 3))
         self.blocks.append(Table(
             header=[self.t("action"), self.t("zone"), ""],
-            rows=[[self.t(f"act_{a}"), str(counts[a]), _ids([z for z in zones if self.action(z) == a]) or "–"]
+            rows=[[self.t(f"act_{a}"), str(counts[a]), self.ids([z for z in zones if self.action(z) == a]) or "–"]
                   for a in ACTION_LEVELS],
             widths=[2.2, 0.8, 4], row_tags=list(ACTION_LEVELS)))
         self.paras("action_provisional", style="small", surface=self.t(f"surface_{self.surface}"))
@@ -378,21 +379,21 @@ class _Composer:
         by = {a: [z for z in zones if self.action(z) == a] for a in ACTION_LEVELS}
         items: list[str] = []
         if by["E"]:
-            items += self.tr.paras("rec_emergency", zones=_ids(by["E"]))
+            items += self.tr.paras("rec_emergency", zones=self.ids(by["E"]))
         if by["E"] or by["1"]:
-            items += self.tr.paras("rec_verify", zones=_ids(by["E"] + by["1"]))
+            items += self.tr.paras("rec_verify", zones=self.ids(by["E"] + by["1"]))
         investigate = by["1"] + by["2"]
         if investigate:
-            items += self.tr.paras("rec_grid", zones=_ids(investigate))
-            items += self.tr.paras("rec_geophys", zones=_ids(investigate))
+            items += self.tr.paras("rec_grid", zones=self.ids(investigate))
+            items += self.tr.paras("rec_geophys", zones=self.ids(investigate))
         if by["3"]:
-            items += self.tr.paras("rec_monitor", zones=_ids(by["3"]))
+            items += self.tr.paras("rec_monitor", zones=self.ids(by["3"]))
         weak_v = [z for z in by["E"] + by["1"] + by["2"] if z.velocity_source == "default"]
         if weak_v:
-            items += self.tr.paras("rec_velocity", zones=_ids(weak_v))
+            items += self.tr.paras("rec_velocity", zones=self.ids(weak_v))
         unrev = [z for z in zones if z.review == "auto"]
         if unrev:
-            items += self.tr.paras("rec_review", zones=_ids(unrev))
+            items += self.tr.paras("rec_review", zones=self.ids(unrev))
         for r in self.s.recommendations:
             text = r.get(self.tr.lang) or r.get("text") or r.get("en") or r.get("th", "")
             if self.tr.lang == "bi" and r.get("th") and r.get("en"):

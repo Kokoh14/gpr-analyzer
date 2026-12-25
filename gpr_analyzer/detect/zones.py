@@ -13,7 +13,7 @@ import numpy as np
 from scipy.ndimage import binary_closing, binary_opening, find_objects, label
 
 from gpr_analyzer.core import Radargram, depth_from_time
-from gpr_analyzer.detect._signal import contrast_section
+from gpr_analyzer.detect._signal import contrast_section, runs
 from gpr_analyzer.detect.models import ArtifactFlag, Hyperbola, Zone
 
 MASKED_ARTIFACTS = ("vertical_stripe", "dead_trace", "clipped_trace", "surface_change")
@@ -54,26 +54,32 @@ def bridge_narrow_artifacts(c: np.ndarray, artifacts: list[ArtifactFlag] | None,
     """
     out = c
     n_t = c.shape[1]
-    for a in artifacts or []:
-        if a.kind not in MASKED_ARTIFACTS or a.trace_end - a.trace_start + 1 > max_width:
-            continue
+    for a, b in _bands(artifact_mask(n_t, artifacts)):
         # contrast_section smooths over 3 traces, so the band bleeds one trace each side
-        lo, hi = a.trace_start - 2, a.trace_end + 2
-        if lo < 0 or hi >= n_t:
+        lo, hi = a - 2, b + 2
+        if b - a + 1 > max_width or lo < 0 or hi >= n_t:
             continue
         if out is c:
             out = c.copy()
         w = np.linspace(0, 1, hi - lo + 1)[1:-1]
-        out[:, lo + 1:hi] = out[:, [lo]] * (1 - w) + out[:, [hi]] * w
+        out[:, lo + 1:hi] = c[:, [lo]] * (1 - w) + c[:, [hi]] * w
     return out
 
 
+def _bands(flagged: np.ndarray) -> list[tuple[int, int]]:
+    """Bands of flagged traces. With one or two traces between them (each bleeds one trace each side) no
+    clean trace is left, so they count as one band."""
+    return runs(flagged, max_gap=2)
+
+
 def artifact_mask(n_traces: int, artifacts: list[ArtifactFlag] | None, max_width: int = 0) -> np.ndarray:
-    """Columns excluded from zones: artifact bands wider than max_width (narrower ones are bridged)."""
+    """Artifact traces; with max_width only the bands wider than that (narrower ones are bridged)."""
     cols = np.zeros(n_traces, dtype=bool)
-    for a in artifacts or []:
-        if a.kind in MASKED_ARTIFACTS and a.trace_end - a.trace_start + 1 > max_width:
-            cols[a.trace_start:a.trace_end + 1] = True
+    for f in artifacts or []:
+        if f.kind in MASKED_ARTIFACTS:
+            cols[f.trace_start:f.trace_end + 1] = True
+    for a, b in _bands(cols) if max_width else []:
+        cols[a:b + 1] = b - a + 1 > max_width
     return cols
 
 
@@ -260,6 +266,11 @@ def _shifted_rows(padded: np.ndarray, pad: int, n_s: int, shift: np.ndarray) -> 
     return out
 
 
+def _thicken(mask: np.ndarray) -> np.ndarray:
+    """Allow ±1 row of wobble along a run."""
+    return mask | np.roll(mask, 1, axis=0) | np.roll(mask, -1, axis=0)
+
+
 def long_reflectors(mask: np.ndarray, length: int, max_dip: float, n_slopes: int | None = None) -> np.ndarray:
     """Pixels on straight reflectors at least `length` traces long, horizontal or gently dipping.
 
@@ -276,16 +287,21 @@ def long_reflectors(mask: np.ndarray, length: int, max_dip: float, n_slopes: int
     if not mask.any():
         return out
     slopes = np.linspace(-max_dip, max_dip, n_slopes)
-    shifts = [np.round(slope * (x - n_t / 2)).astype(int) for slope in slopes]
+    shifts = [np.round(slope * (x - (n_t - 1) / 2)).astype(int) for slope in slopes]  # about the middle trace
     pad = max(int(np.abs(sh).max()) for sh in shifts) + 1
     padded = np.zeros((n_s + 2 * pad, n_t), dtype=mask.dtype)  # rows outside the section read as False
     padded[pad:pad + n_s] = mask
     padded_long = np.zeros_like(padded)
+    # A run of `length` traces holds at least length // step of the traces 0, step, 2 step ... in a row. Most
+    # slopes have no such run even among those few traces and need no look at the whole section.
+    step = max(1, length // 64)
+    few = padded[:, ::step].copy()
     for shift in shifts:
+        if step > 1 and not _row_runs_at_least(_thicken(_shifted_rows(few, pad, n_s, shift[::step])),
+                                               length // step).any():
+            continue
         sheared = _shifted_rows(padded, pad, n_s, shift)  # pixel (i, x) moves to row i + shift[x]
-        # a run in the sheared image allows ±1 row of wobble
-        thick = sheared | np.roll(sheared, 1, axis=0) | np.roll(sheared, -1, axis=0)
-        padded_long[pad:pad + n_s] = _row_runs_at_least(thick, length) & sheared
+        padded_long[pad:pad + n_s] = _row_runs_at_least(_thicken(sheared), length) & sheared
         out |= _shifted_rows(padded_long, pad, n_s, -shift) & mask
     return out
 
