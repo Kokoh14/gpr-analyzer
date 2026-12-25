@@ -7,6 +7,7 @@ from gpr_analyzer.report import compose, write_report
 from gpr_analyzer.report.compose import Figure, Heading, Table
 from gpr_analyzer.report.demo import mock_survey
 from gpr_analyzer.report.rules import find_wording_violations
+from gpr_analyzer.report.schema import LineResult, SurveyInfo, SurveyResult
 
 
 @pytest.fixture(scope="module")
@@ -47,11 +48,23 @@ def test_zone_table_has_two_axes_and_depth_ranges(survey_nofig):
     assert table.rows[0][0] == "A" and table.row_tags[0] == "2"
 
 
+def test_zones_of_several_lines_are_named_with_their_line():
+    # every line starts again at A: "drill at zone A, A" does not say where
+    def line(lid):
+        z = dict(zone_id="A", line_id=lid, trace_start=1, trace_end=5, time_top_ns=10.0, time_bottom_ns=20.0,
+                 velocity_m_per_ns=0.1, velocity_source="user", suspected_type="void_like", confidence="high", review="accepted")
+        return LineResult(lid, f"{lid}.iprb", 100, 200, 0.5, 0.05, 0.1, "user", zones=[z])
+
+    for lines, names in ((["L1"], "โซน A"), (["L1", "L2"], "โซน L1:A, L2:A")):
+        r = compose(SurveyResult(info=SurveyInfo(surface_use="road"), lines=[line(x) for x in lines]), lang="th", figures=False)
+        assert f"เจาะหรือขุดตรวจสอบ{names}\n" in r.all_text()
+
+
 def test_recommendations_cite_zone_ids_and_summary_counts(survey_nofig):
     r = compose(survey_nofig, lang="en", figures=False)
     text = r.all_text()
-    assert "Survey cross lines through zone(s) A" in text
-    assert "Re-survey zone(s) E" in text
+    assert "Survey cross lines through zone(s) L1:A" in text
+    assert "Re-survey zone(s) L2:E" in text
     assert "4 anomaly zone(s) found" in text  # artifact zone D not counted as an anomaly
     assert r.draft  # machine-proposed zones -> draft
     assert not compose(mock_survey(with_radargram=False, reviewed=True), "en", figures=False).draft
