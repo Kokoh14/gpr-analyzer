@@ -814,7 +814,8 @@ class Job:
                                                             crossline.CrossLineParams().max_length_mismatch)
             ln.zones = [_without_cross_line(z) if z.review == "auto" else z for z in ln.zones]
             tracks.append(crossline.LineTrack(
-                line_id=ln.line_id, source=ln.source_file, channel=ln.channel, xy=xy, dx_m=a.dx_m, gps_ok=ok,
+                line_id=ln.line_id, source=str(kml.pass_key(ln)), channel=ln.raw.metadata.get("channel"), xy=xy,
+                dx_m=a.dx_m, gps_ok=ok,
                 rtk_fixed=crossline.all_rtk_fixed(ln.raw.metadata.get("gps")),
                 zones=[z for z in ln.zones if z.review != "rejected" and not ln.excluded(z)],
                 excluded=[(sc["trace_start"], sc["trace_end"]) for sc in ln.sections]))

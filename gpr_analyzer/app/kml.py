@@ -25,9 +25,11 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from gpr_analyzer.core import depth_from_time
+from gpr_analyzer.io.ids import is_ids_dt, zone_name
 
 ICON = "http://maps.google.com/mapfiles/kml/pal2/icon18.png"
 ZONES_FOLDER = "GPR Analyzer zones"
@@ -110,6 +112,17 @@ def profile_name(source_file: str) -> str:
     """'MEA_..._0057_0.iprh' -> 'MEA_..._0057' (both channels of a line are one profile)."""
     stem = source_file.rsplit(".", 1)[0]
     return stem[:-2] if len(stem) > 2 and stem[-2] == "_" and stem[-1] in "01" else stem
+
+
+def pass_key(ln: Any) -> tuple[str, str]:
+    """(folder, profile name) of the pass a line was recorded in. Both frequency files of a dual-channel line
+    and every channel of an IDS zone are one pass; the same file name in another folder is another pass."""
+    src = Path(ln.raw.metadata.get("source") or ln.source_file)
+    if is_ids_dt(src):
+        return str(src.parent), zone_name(src)
+    # only ImpulseRadar ends a name with _0 / _1 for the frequency; in other formats that is a line number
+    dual = ln.raw.metadata.get("format") == "impulseradar"
+    return str(src.parent), profile_name(ln.source_file) if dual else src.stem
 
 
 def marker_depth(rg: Any, sample: int) -> float | None:
