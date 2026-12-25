@@ -4,7 +4,7 @@ from detect_synth import Line
 
 from gpr_analyzer.detect import detect_artifacts, find_zones
 from gpr_analyzer.detect.models import ArtifactFlag
-from gpr_analyzer.detect.zones import bridge_narrow_artifacts
+from gpr_analyzer.detect.zones import bridge_narrow_artifacts, long_reflectors
 
 
 def boxes(zones):
@@ -74,3 +74,13 @@ def test_stripes_close_together_are_bridged_from_clean_traces():
                ArtifactFlag("a2", "vertical_stripe", 16, 17, 0, 1, "", "")]
     for order in (stripes, stripes[::-1]):
         np.testing.assert_allclose(bridge_narrow_artifacts(c, order, 5), 1.0)
+
+
+def test_long_reflectors_are_the_same_walked_the_other_way():
+    rng = np.random.default_rng(0)
+    m = rng.random((90, 300)) < 0.05
+    for s0, dip in ((20, 0.013), (40, -0.021), (60, 0.0)):
+        rows = np.round(s0 + dip * np.arange(300)).astype(int)
+        m[rows, np.arange(300)] = m[rows + 1, np.arange(300)] = True
+    back = long_reflectors(m[:, ::-1], 150, 0.3)[:, ::-1]
+    assert np.array_equal(long_reflectors(m, 150, 0.3), back)

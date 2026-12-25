@@ -215,7 +215,9 @@ def ringing_rows(c: np.ndarray, top: int, params: ArtifactParams | None = None,
     out = np.zeros(n_s, dtype=bool)
     if keep.sum() < p.ringing_segments * p.ringing_short_traces:
         return out
-    seg = np.array_split(np.flatnonzero(keep), p.ringing_segments)
+    # rounded borders, so the parts are the same ones when the line was walked the other way (array_split is not)
+    borders = np.round(np.linspace(0, keep.sum(), p.ringing_segments + 1)).astype(int)
+    seg = np.split(np.flatnonzero(keep), borders[1:-1])
     for i in np.flatnonzero(bright[:, keep].mean(axis=1) >= p.ringing_min_fraction):
         if i < top:
             continue

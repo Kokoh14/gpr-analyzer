@@ -24,7 +24,7 @@ def _long_reference(mask, length, max_dip, n_slopes=None):  # the original shear
     if not mask.any():
         return out
     for slope in np.linspace(-max_dip, max_dip, n_slopes):
-        shift = np.round(slope * (x - n_t / 2)).astype(int)
+        shift = np.round(slope * (x - (n_t - 1) / 2)).astype(int)
         rows = np.arange(n_s)[:, None] + shift[None, :]
         valid = (rows >= 0) & (rows < n_s)
         sheared = np.zeros_like(mask)

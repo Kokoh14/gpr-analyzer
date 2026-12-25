@@ -276,7 +276,7 @@ def long_reflectors(mask: np.ndarray, length: int, max_dip: float, n_slopes: int
     if not mask.any():
         return out
     slopes = np.linspace(-max_dip, max_dip, n_slopes)
-    shifts = [np.round(slope * (x - n_t / 2)).astype(int) for slope in slopes]
+    shifts = [np.round(slope * (x - (n_t - 1) / 2)).astype(int) for slope in slopes]  # about the middle trace
     pad = max(int(np.abs(sh).max()) for sh in shifts) + 1
     padded = np.zeros((n_s + 2 * pad, n_t), dtype=mask.dtype)  # rows outside the section read as False
     padded[pad:pad + n_s] = mask
