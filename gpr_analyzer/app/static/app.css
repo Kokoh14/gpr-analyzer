@@ -304,3 +304,7 @@ tr.st-done td { color: var(--ok); } tr.st-error td { color: var(--bad); } .bad {
 .dslice .lbl { position: absolute; top: 0; font: 600 10px system-ui; color: #111; background: var(--c); padding: 0 3px; border-radius: 0 0 3px 3px; }
 #dsTable table { border-collapse: collapse; margin-top: 4px; } #dsTable td, #dsTable th { padding: 1px 8px; text-align: right; border-bottom: 1px solid #ddd; }
 #dsTable tr { cursor: pointer; } #dsTable tr.sel td { background: #fff3bf; }
+.gd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 6px; }
+.gd-grid figure { margin: 0; } .gd-grid img { width: 100%; height: 220px; object-fit: contain; image-rendering: pixelated; background: #202832; }
+.gd-grid figcaption { font-size: 12px; } .gd-scale { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.gd-scale .bar { flex: 1; height: 8px; border-radius: 2px; }

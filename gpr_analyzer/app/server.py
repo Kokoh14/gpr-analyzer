@@ -242,6 +242,17 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         return guarded(render, frozen, body.get("top_m"), body.get("bottom_m"),
                        body.get("contrast_db", 40), body.get("frame", "gps"))
 
+    def _slice_args(frozen: Any, body: dict) -> dict:
+        """depth_slices.build keyword arguments from a request body (window in ns or in samples)."""
+        from gpr_analyzer.app import depth_slices as ds
+
+        if "sample_start" in body or "sample_end" in body:
+            start, end = guarded(ds.ns_from_samples, frozen, body.get("sample_start"), body.get("sample_end"))
+        else:
+            start, end = body.get("start_ns"), body.get("end_ns")
+        return {"start_ns": start, "end_ns": end, "n_slices": body.get("n_slices"), "thickness_ns": body.get("thickness_ns"),
+                "overlap": body.get("overlap", 0.0), "method": body.get("method", "envelope")}
+
     def _depth_slices(job_id: str, body: dict) -> dict:
         """Slice table only; the per-trace values are for the gridding step, not the browser."""
         from gpr_analyzer.app import depth_slices as ds
@@ -249,16 +260,32 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         j = job(job_id)
         with j.lock:
             frozen = scene3d.snapshot(j)
-        if "sample_start" in body or "sample_end" in body:
-            start, end = guarded(ds.ns_from_samples, frozen, body.get("sample_start"), body.get("sample_end"))
-        else:
-            start, end = body.get("start_ns"), body.get("end_ns")
-        return guarded(ds.build, frozen, start, end, body.get("n_slices"), body.get("thickness_ns"),
-                       body.get("overlap", 0.0), body.get("method", "envelope"), with_values=False)
+        return guarded(ds.build, frozen, **_slice_args(frozen, body), with_values=False)
 
     @app.post("/api/jobs/{job_id}/depth-slices")
     def depth_slices(job_id: str, body: dict = Body(...)) -> dict:
         return _depth_slices(job_id, body)
+
+    @app.post("/api/jobs/{job_id}/depth-slices/radii")
+    def depth_slice_radii(job_id: str, body: dict = Body(...)) -> dict:
+        from gpr_analyzer.app import gridding
+
+        j = job(job_id)
+        with j.lock:
+            frozen = scene3d.snapshot(j)
+        return guarded(gridding.radii, frozen, body.get("frame", "gps"), body.get("cell_m", 0.1))
+
+    @app.post("/api/jobs/{job_id}/depth-slices/grid")
+    def depth_slice_grid(job_id: str, body: dict = Body(...)) -> dict:
+        from gpr_analyzer.app import gridding
+
+        j = job(job_id)
+        with j.lock:
+            frozen = scene3d.snapshot(j)
+        out = guarded(gridding.grid_slices, frozen, _slice_args(frozen, body), body.get("frame", "gps"), body.get("cell_m", 0.1),
+                      body.get("grid_method", "idw"), body.get("along_m"), body.get("cross_m"), body.get("blank_m"))
+        out.pop("grids")
+        return out
 
     @app.post("/api/jobs/{job_id}/depth-slices.csv")
     def depth_slices_csv(job_id: str, body: dict = Body(...)) -> Response:

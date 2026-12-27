@@ -191,6 +191,15 @@ every change (120 ms debounce) and draws each slice on every radargram pane of t
 line, dashed bottom line, slice number; overlapping slices alternate colour and label position. Clicking a
 table row fills that slice on the panes. The pointer readout shows trace, sample, time and depth.
 
+**Gridding** (`app/gridding.py`, same panel): `POST .../depth-slices/grid` with the slice body plus
+`grid_method` (`idw`, `natural_neighbor`, `linear`, `gaussian`), `cell_m`, `frame` and optional `along_m`,
+`cross_m`, `blank_m`; `.../depth-slices/radii` returns the automatic radii (the "คำนวณรัศมีอัตโนมัติ"
+button): along = 2 × trace spacing, cross = line spacing, blanking = 0.6 × line spacing. The search area is
+an ellipse aligned with the survey direction. A cell keeps a value only if a trace lies in it, or it is
+inside the convex hull of the data and within the blanking radius, so nothing is extrapolated past the
+outer lines or line ends. Each slice comes back as a PNG with its own 2–98 percentile colour scale. Slice
+values are not normalised between lines. See the module docstring for the exact rules.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a

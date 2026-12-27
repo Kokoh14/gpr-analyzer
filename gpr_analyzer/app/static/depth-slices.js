@@ -79,6 +79,43 @@ $("#dsCsv").addEventListener("click", async () => {
   const url = URL.createObjectURL(await res.blob()), a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+// Gridding (issue #44): radii left empty are computed by the server from trace and line spacing.
+function gdBody() {
+  const b = { ...dsBody(), grid_method: $("#gdMethod").value, cell_m: +$("#gdCell").value, frame: $("#gdFrame").value };
+  for (const [id, key] of [["gdAlong", "along_m"], ["gdCross", "cross_m"], ["gdBlank", "blank_m"]]) if ($("#" + id).value !== "") b[key] = +$("#" + id).value;
+  return b;
+}
+function gdRadiiText(a) {
+  return `ระยะ trace ${a.trace_spacing_m ?? "–"} m · ระยะแนว ${a.line_spacing_m ?? "– (แนวเดียว)"} m · ทิศแนว ${a.heading_deg}°`;
+}
+$("#gdAuto").addEventListener("click", async () => {
+  if (!S.job) return;
+  try {
+    const r = await post(`/api/jobs/${S.job.job_id}/depth-slices/radii`, { frame: $("#gdFrame").value, cell_m: +$("#gdCell").value });
+    $("#gdAlong").value = r.along_m; $("#gdCross").value = r.cross_m; $("#gdBlank").value = r.blank_m;
+    $("#gdStatus").textContent = `รัศมีอัตโนมัติ: along ${r.along_m} · cross ${r.cross_m} · blank ${r.blank_m} m (${gdRadiiText(r)}) · แก้ค่าเองได้`;
+  } catch (e) { $("#gdStatus").textContent = e.message; }
+});
+$("#gdRun").addEventListener("click", async () => {
+  const context = S.job, button = $("#gdRun");
+  if (!context) return;
+  button.disabled = true; $("#gdStatus").textContent = "กำลังสร้าง grid…"; $("#gdSlices").replaceChildren();
+  try {
+    const r = await post(`/api/jobs/${context.job_id}/depth-slices/grid`, gdBody());
+    if (S.job !== context) return;
+    const bar = `linear-gradient(90deg,${r.colour_scale.stops.join(",")})`, src = (k) => r.radii.source[k] === "auto" ? "อัตโนมัติ" : "กำหนดเอง";
+    $("#gdSlices").innerHTML = r.slices.map((s) => `<figure><img src="${s.png}" alt="slice ${s.slice}; north up, east right">
+      <figcaption>ชั้น ${s.slice} · ${s.top_ns.toFixed(1)}–${s.bottom_ns.toFixed(1)} ns · ${s.top_m.toFixed(2)}–${s.bottom_m.toFixed(2)} m</figcaption>
+      <div class="gd-scale"><span>${+s.vmin.toPrecision(3)}</span><span class="bar" style="background:${bar}"></span><span>${+s.vmax.toPrecision(3)}</span></div></figure>`).join("");
+    const g = r.grid, c = r.counts, rad = r.radii;
+    $("#gdStatus").textContent = `${r.method} · grid ${g.nx}×${g.ny} @ ${g.cell_m} m · along ${rad.along_m} (${src("along_m")}) · cross ${rad.cross_m} (${src("cross_m")})`
+      + ` · blank ${rad.blank_m} m (${src("blank_m")}) · มีค่า ${c.kept} / ว่าง ${c.blank} cell · ${gdRadiiText(rad.auto)} · stage: ${r.stage.label}`
+      + (r.excluded.length ? ` · เว้น ${r.excluded.length} แนว` : "") + r.stage.warnings.map((w) => ` · ⚠ ${w}`).join("")
+      + " · สีแต่ละชั้นสเกลเอง (2–98 percentile)";
+  } catch (e) { $("#gdStatus").textContent = e.message; }
+  finally { button.disabled = false; }
+});
+
 let dsJob = "";
 window.addEventListener("gpr:job", () => {
   const revision = JSON.stringify([S.job?.job_id, S.job?.lines.map((l) => [l.line_id, l.revision, l.options])]);

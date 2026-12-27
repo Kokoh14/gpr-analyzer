@@ -315,6 +315,19 @@
       </div>
       <p id="dsStatus" class="small muted">กำหนดช่วงเวลาและจำนวนชั้น</p>
       <div id="dsTable" class="small"></div>
+      <h4 class="small" style="margin:12px 0 0">Gridding · แผนที่ของแต่ละชั้น</h4>
+      <div class="cmp-bar">
+        <label>วิธี <select id="gdMethod"><option value="idw">IDW</option><option value="natural_neighbor">Natural Neighbor</option><option value="linear">Linear</option><option value="gaussian">Gaussian weighting</option></select></label>
+        <label>cell (m) <input id="gdCell" type="number" min="0.01" step="0.05" value="0.1" style="width:64px"></label>
+        <label>พิกัด <select id="gdFrame"><option value="gps">GPS</option><option value="local">Local (กำหนดใน 3D)</option></select></label>
+        <label>along-line (m) <input id="gdAlong" type="number" min="0" step="0.05" placeholder="อัตโนมัติ" style="width:78px"></label>
+        <label>cross-line (m) <input id="gdCross" type="number" min="0" step="0.05" placeholder="อัตโนมัติ" style="width:78px"></label>
+        <label>blanking (m) <input id="gdBlank" type="number" min="0" step="0.05" placeholder="อัตโนมัติ" style="width:78px"></label>
+        <button class="btn" id="gdAuto">คำนวณรัศมีอัตโนมัติ</button>
+        <button class="btn primary" id="gdRun">สร้าง grid</button>
+      </div>
+      <p id="gdStatus" class="small muted">รัศมีที่เว้นว่างจะคำนวณให้อัตโนมัติจากระยะห่าง trace และระยะห่างแนวสำรวจ</p>
+      <div id="gdSlices" class="gd-grid"></div>
     </details>
 
     <details class="card mapcard" id="mapCard" open>
