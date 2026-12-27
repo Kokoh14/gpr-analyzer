@@ -85,6 +85,7 @@ function gdBody() {
   for (const [id, key] of [["gdAlong", "along_m"], ["gdCross", "cross_m"], ["gdBlank", "blank_m"]]) if ($("#" + id).value !== "") b[key] = +$("#" + id).value;
   return b;
 }
+window.gprGridBody = gdBody;  // 3D mode 3 builds its volume from the same slices and gridding settings
 function gdRadiiText(a) {
   return `ระยะ trace ${a.trace_spacing_m ?? "–"} m · ระยะแนว ${a.line_spacing_m ?? "– (แนวเดียว)"} m · ทิศแนว ${a.heading_deg}°`;
 }

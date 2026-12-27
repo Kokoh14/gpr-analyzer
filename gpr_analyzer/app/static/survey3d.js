@@ -8,7 +8,7 @@ const card = $("survey3dCard"), stage = $("s3Stage");
 const state = { job: null, selected: null, signature: "", data: null, hidden: new Set(), token: 0, drafts: new Map(),
                 zones: [], zoneSignature: "", zoneToken: 0 };
 // Mode 2 (volume): decoded grid, its slice/voxel objects, and the zone objects shared by both modes.
-let vol = null, volObjects = {}, zoneObjects = [];
+let vol = null, volObjects = {}, zoneObjects = [], bscanObjects = [], bscanToken = 0;
 let renderer, scene, camera, controls, root, scheduled = false, lineObjects = [], labels = [], span = 20;
 let east0 = 0, north0 = 0, maxDepth = 5, down = null;
 let hoverEvent = null, hoverScheduled = false, sliceScheduled = false;
@@ -99,7 +99,7 @@ function clear() {
     materials.forEach((m) => { if (m.map) textures.add(m.map); m.dispose(); });
     textures.forEach((t) => t.dispose()); scene.remove(root);
   }
-  root = new THREE.Group(); scene.add(root); labels = []; lineObjects = []; volObjects = {}; zoneObjects = [];
+  root = new THREE.Group(); scene.add(root); labels = []; lineObjects = []; volObjects = {}; zoneObjects = []; bscanObjects = []; bscanToken++;
   $("s3Labels").replaceChildren();
 }
 
@@ -213,7 +213,8 @@ function updateSlice() {
   $("s3DepthValue").textContent = `${number(depth)} m`;
   if (vol) {
     const k = Math.max(0, Math.min(vol.nz - 1, Math.round((depth - vol.depth_m[0]) / vol.dz_m)));
-    $("s3DepthValue").textContent = `${number(vol.depth_m[k])} m`;
+    const sl = state.data?.slices?.[k];
+    $("s3DepthValue").textContent = `${number(vol.depth_m[k])} m` + (sl ? ` · ชั้น ${sl.slice} (${number(sl.top_m)}–${number(sl.bottom_m)} m)` : "");
     replace("z", V3.depthSlice(vol, vec, k, $("s3Interp").checked));
   }
   for (const o of lineObjects) {
@@ -246,6 +247,7 @@ function visibility() {
     const z = o.userData.zone;
     o.visible = $("s3Zones").checked && !state.hidden.has(z.line_id) && (z.review !== "rejected" || $("s3Rejected").checked);
   }
+  for (const m of bscanObjects) m.visible = $("s3VBscan").checked && !state.hidden.has(m.userData.line.line_id);
   if (volObjects.z) volObjects.z.visible = $("s3VSlice").checked;
   if (volObjects.x) volObjects.x.visible = $("s3VEast").checked;
   if (volObjects.y) volObjects.y.visible = $("s3VNorth").checked;
@@ -319,7 +321,7 @@ function buildVolume(data) {
   $("s3Depth").max = maxDepth; $("s3Depth").step = vol.dz_m; $("s3Depth").value = Math.min(+$("s3Depth").value, maxDepth);
   $("s3VEastPos").max = vol.nx - 1; $("s3VEastPos").value = Math.min(+$("s3VEastPos").value || Math.floor(vol.nx / 2), vol.nx - 1);
   $("s3VNorthPos").max = vol.ny - 1; $("s3VNorthPos").value = Math.min(+$("s3VNorthPos").value || Math.floor(vol.ny / 2), vol.ny - 1);
-  sections(); voxelView(); updateSlice(); fit();
+  sections(); voxelView(); updateSlice(); fit(); volumeBscans();
 }
 
 function replace(key, object) {
@@ -376,16 +378,18 @@ function sidebar(data) {
   if (data.grid) {
     const c = data.counts, all = c.measured + c.interpolated + c.empty, pct = (n) => `${number(100 * n / all, 1)}%`;
     $("s3Datum").textContent += ` · grid ${data.grid.cell_m} m × ${data.grid.dz_m} m: วัดจริง ${pct(c.measured)} · ประมาณค่า ${pct(c.interpolated)}`
-      + ` · ว่าง ${pct(c.empty)} · เติมช่องว่างได้ไม่เกิน ${data.parameters.max_gap_m} m`
+      + ` · ว่าง ${pct(c.empty)} · ` + (data.source === "depth_slices"
+        ? `${data.grid.nz} ชั้นจาก depth slice · ${data.parameters.method} · blanking ${data.parameters.max_gap_m} m`
+        : `เติมช่องว่างได้ไม่เกิน ${data.parameters.max_gap_m} m`)
       + (data.parameters.max_gap_source === "line spacing" ? " (จากระยะห่างระหว่างแนว)" : "")
       + (data.parameters.line_spacing_m != null ? ` · ระยะห่างระหว่างแนวที่วัดได้ ~${number(data.parameters.line_spacing_m, 2)} m` : "");
-    if (data.parameters.max_gap_source === "line spacing") $("s3Gap").value = data.parameters.max_gap_m;
+    if (data.parameters.max_gap_source === "line spacing" && data.source !== "depth_slices") $("s3Gap").value = data.parameters.max_gap_m;
   }
   const energy = data.track === "envelope" || !!data.grid;
   $("s3Legend").classList.toggle("energy", energy);
   $("s3Legend").replaceChildren();
   const note = document.createElement("span"), bar = document.createElement("i"), scale = document.createElement("span");
-  note.textContent = data.grid ? "Envelope / line reference (99.5%)" : energy ? "Envelope / line maximum" : "Amplitude / line contrast";
+  note.textContent = data.source === "depth_slices" ? `Slice ${data.parameters.slice_parameters.method} / survey reference (99.5%)` : data.grid ? "Envelope / line reference (99.5%)" : energy ? "Envelope / line maximum" : "Amplitude / line contrast";
   scale.textContent = energy ? "−40 dB … 0 dB" : "− amplitude … + amplitude";
   $("s3Legend").append(note, bar, scale);
   if (state.zones.length) {
@@ -419,13 +423,18 @@ function placementRows(layout) {
 async function load() {
   if (!state.job || !card.open || !init()) return;
   const token = ++state.token, jobId = state.job.job_id, base = `/api/jobs/${encodeURIComponent(jobId)}`, frame = $("s3Frame").value;
-  const volume = $("s3Mode").value === "volume";
-  card.dataset.mode = volume ? "volume" : "fence";
-  $("s3BadgeMode").textContent = volume ? "MODE 02 / VOLUME GRID" : "MODE 01 / FENCE VIEW";
+  const slices = $("s3Mode").value === "slices", volume = slices || $("s3Mode").value === "volume";
+  card.dataset.mode = volume ? "volume" : "fence"; card.dataset.source = slices ? "slices" : "";
+  $("s3BadgeMode").textContent = slices ? "MODE 03 / DEPTH SLICE VOLUME" : volume ? "MODE 02 / VOLUME GRID" : "MODE 01 / FENCE VIEW";
   $("s3Status").textContent = volume ? "กำลังสร้างปริมาตรจากแนวสแกน…" : "กำลังวางแนวสำรวจ…";
   try {
     let data;
-    if (volume) {
+    if (slices) {
+      if (!window.gprGridBody) throw new Error("ไม่พบแผง Depth slice");
+      data = await request(`${base}/depth-slices/volume`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({ ...window.gprGridBody(), frame }) });
+      state.zones = data.zones;
+    } else if (volume) {
       const q = new URLSearchParams({ frame, cell_m: $("s3Cell").value, max_gap_m: $("s3Gap").value || "0",
                                       auto_gap: $("s3Scan").value === "raptor" });
       data = await request(`${base}/volume3d?${q}`);
@@ -507,6 +516,9 @@ function pickVoxel(hit) {
     + (v.db == null ? "ไม่มีข้อมูล" : `${number(v.db, 1)} dB`) + ` · ${kind}`;
 }
 
+function modeName(ext) {
+  return `survey-3d-mode-${state.data.source === "depth_slices" ? 3 : state.data.grid ? 2 : 1}.${ext}`;
+}
 function stageName(name) {
   // Exported file names carry the processing stage, e.g. survey-3d-mode-2_envelope.json
   const key = state.data?.stage?.stage;
@@ -566,7 +578,35 @@ $("s3Fit").addEventListener("click", () => fit()); $("s3Top").addEventListener("
 $("s3All").addEventListener("click", () => { state.hidden.clear(); document.querySelectorAll(".s3-line input").forEach((el) => el.checked = true); visibility(); });
 $("s3None").addEventListener("click", () => { state.hidden = new Set((state.data?.lines || []).map((l) => l.line_id)); document.querySelectorAll(".s3-line input").forEach((el) => el.checked = false); visibility(); });
 $("s3Full").addEventListener("click", async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await card.requestFullscreen(); resize(); } catch (e) { $("s3Status").textContent = e.message; } });
-$("s3Json").addEventListener("click", () => { if (state.data) download(new Blob([JSON.stringify(state.data, null, 2)], { type: "application/json" }), state.data.grid ? "survey-3d-mode-2.json" : "survey-3d-mode-1.json"); });
+$("s3Json").addEventListener("click", () => { if (state.data) download(new Blob([JSON.stringify(state.data, null, 2)], { type: "application/json" }), modeName("json")); });
+$("s3Vtk").addEventListener("click", async () => {
+  if (!state.job || !window.gprGridBody) return;
+  try {
+    const r = await fetch(`/api/jobs/${encodeURIComponent(state.job.job_id)}/depth-slices/volume.vtk`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...window.gprGridBody(), frame: $("s3Frame").value }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "")?.[1] || "depth-slice-volume.vtk";
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) { $("s3Status").textContent = "ส่งออก .vtk ไม่ได้: " + e.message; }
+});
+// B-scans (envelope curtains of mode 1) placed inside a volume, loaded when first switched on.
+async function volumeBscans() {
+  if (!vol || !$("s3VBscan").checked || bscanObjects.length) { visibility(); return; }
+  const token = bscanToken, jobId = state.job.job_id;
+  try {
+    const sceneData = await request(`/api/jobs/${encodeURIComponent(jobId)}/scene3d?frame=${$("s3Frame").value}&track=envelope`);
+    if (token !== bscanToken || !vol) return;
+    const loader = new THREE.TextureLoader();
+    for (const line of sceneData.lines) {
+      const texture = loader.load(line.texture, draw);
+      texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearFilter;
+      const mesh = curtain(line, texture); mesh.material.opacity = 0.85; bscanObjects.push(mesh);
+    }
+  } catch (e) { $("s3Status").textContent = "โหลด B-scan ไม่ได้: " + e.message; }
+  visibility();
+}
+$("s3VBscan").addEventListener("change", volumeBscans);
 function annotatedCanvas() {
   renderer.render(scene, camera);
   const canvas = document.createElement("canvas"); canvas.width = renderer.domElement.width; canvas.height = renderer.domElement.height;
@@ -576,7 +616,8 @@ function annotatedCanvas() {
   ctx.fillStyle = "#07131ddd"; ctx.fillRect(0, 0, stage.clientWidth, 48); ctx.fillRect(0, stage.clientHeight - 37, stage.clientWidth, 37);
   ctx.fillStyle = "#e5f2fd";
   const grid = state.data.grid;
-  ctx.fillText((grid ? `3D MODE 02 VOLUME | ${state.data.title} | ${state.data.frame} | cell ${grid.cell_m} m, dz ${grid.dz_m} m, max gap ${state.data.parameters.max_gap_m} m`
+  ctx.fillText((state.data.source === "depth_slices" ? `3D MODE 03 DEPTH SLICES | ${state.data.title} | ${state.data.frame} | cell ${grid.cell_m} m, ${grid.nz} slices, ${state.data.parameters.method}, blank ${state.data.parameters.max_gap_m} m`
+    : grid ? `3D MODE 02 VOLUME | ${state.data.title} | ${state.data.frame} | cell ${grid.cell_m} m, dz ${grid.dz_m} m, max gap ${state.data.parameters.max_gap_m} m`
     : `3D MODE 01 | ${state.data.title} | ${state.data.frame} | ${state.data.track}`) + (state.data.stage ? ` | stage ${state.data.stage.label}${state.data.stage.mixed ? " (MIXED)" : ""}` : ""), 15, 20);
   ctx.fillText(`Depth from line velocity | relative surface z=0 | vertical ${$("s3Exag").value}x | ${grid ? state.data.parameters.reference : state.data.normalization}`, 15, 38);
   const legendX = stage.clientWidth - 185, legendY = stage.clientHeight - 78;
@@ -591,7 +632,7 @@ function annotatedCanvas() {
 }
 $("s3Png").addEventListener("click", () => {
   if (!renderer || !root || !state.data) return;
-  annotatedCanvas().toBlob((blob) => { if (blob) download(blob, state.data.grid ? "survey-3d-mode-2.png" : "survey-3d-mode-1.png"); });
+  annotatedCanvas().toBlob((blob) => { if (blob) download(blob, modeName("png")); });
 });
 $("s3Report").addEventListener("click", () => {
   if (!renderer || !root || !state.data || !state.job) return;
@@ -611,7 +652,7 @@ function onJob({ job, line }) {
   if (!job) return;
   // Excluded sections change the volume (not the mode 1 curtains); zone edits only change the zones.
   const signature = JSON.stringify([job.job_id, job.lines.map((l) => [l.line_id, l.revision, l.n_samples, l.n_traces, l.trace_offset, l.crop, l.velocity_m_per_ns, l.options,
-                                                                       $("s3Mode").value === "volume" ? l.sections : null])]);
+                                                                       $("s3Mode").value !== "fence" ? l.sections : null])]);
   const zoneSignature = JSON.stringify(job.lines.map((l) => [l.sections, (l.zones || []).map((z) => [z.zone_id, z.review, z.trace_start, z.trace_end,
                                                                                                    z.time_top_ns, z.time_bottom_ns, z.suspected_type, z.confidence])]));
   if (state.job?.job_id !== job.job_id) { state.hidden.clear(); state.drafts.clear(); state.data = null; $("s3Frame").value = "gps"; }

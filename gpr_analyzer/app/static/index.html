@@ -218,7 +218,7 @@
     <details class="card survey3d-card" id="survey3dCard" open>
       <summary><b>3D</b> <span class="muted small">แบบที่ 1 หน้าตัดตามแนวสแกน · แบบที่ 2 ปริมาตรจากหลายแนว</span></summary>
       <div class="s3-toolbar">
-        <label>มุมมอง <select id="s3Mode"><option value="fence">แบบที่ 1 · หน้าตัดตามแนว</option><option value="volume">แบบที่ 2 · ปริมาตร 3D (grid)</option></select></label>
+        <label>มุมมอง <select id="s3Mode"><option value="fence">แบบที่ 1 · หน้าตัดตามแนว</option><option value="volume">แบบที่ 2 · ปริมาตร 3D (grid)</option><option value="slices">แบบที่ 3 · ปริมาตรจาก depth slice</option></select></label>
         <label>พิกัด <select id="s3Frame"><option value="gps">GPS · WGS84 → East / North</option><option value="local">พิกัดท้องถิ่น · เมตร</option></select></label>
         <label class="s3-fence">ภาพหน้าตัด <select id="s3Track"><option value="grey">Amplitude · ขาวดำ</option><option value="envelope">Envelope · สีพลังงาน</option><option value="viewpoint">ViewPoint · สำหรับแสดงผล</option></select></label>
         <label>ขยายแนวดิ่ง <select id="s3Exag"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
@@ -229,9 +229,10 @@
         <button class="btn small" id="s3Full">เต็มจอ</button>
       </div>
       <div class="s3-toolbar s3-volume">
-        <label title="CrossOver สแกนทีละเส้น แนวห่างกันตั้งแต่ 0.5 m ขึ้นไป; Raptor หลายช่องในชุดเดียว แนวชิดกันกว่า จึงใช้ระยะห่างจริงที่วัดจากข้อมูล">แบบการสแกน <select id="s3Scan"><option value="crossover" selected>CrossOver รายเส้น</option><option value="raptor">Raptor หลายช่อง (ระยะจากข้อมูล)</option><option value="custom">กำหนดเอง</option></select></label>
-        <label>ขนาดช่อง grid <select id="s3Cell"><option value="0.05">0.05 m</option><option value="0.1" selected>0.10 m</option><option value="0.2">0.20 m</option><option value="0.5">0.50 m</option></select></label>
-        <label title="ช่องว่างระหว่างแนวที่กว้างไม่เกินค่านี้จะถูกเติมค่าโดยประมาณ ช่องที่กว้างกว่าจะเว้นว่าง">เติมช่องว่างระหว่างแนวได้ไม่เกิน (m) <input id="s3Gap" type="number" min="0" max="5" step="0.1" value="0.5"></label>
+        <label class="s3-gridopt" title="CrossOver สแกนทีละเส้น แนวห่างกันตั้งแต่ 0.5 m ขึ้นไป; Raptor หลายช่องในชุดเดียว แนวชิดกันกว่า จึงใช้ระยะห่างจริงที่วัดจากข้อมูล">แบบการสแกน <select id="s3Scan"><option value="crossover" selected>CrossOver รายเส้น</option><option value="raptor">Raptor หลายช่อง (ระยะจากข้อมูล)</option><option value="custom">กำหนดเอง</option></select></label>
+        <label class="s3-gridopt">ขนาดช่อง grid <select id="s3Cell"><option value="0.05">0.05 m</option><option value="0.1" selected>0.10 m</option><option value="0.2">0.20 m</option><option value="0.5">0.50 m</option></select></label>
+        <label class="s3-gridopt" title="ช่องว่างระหว่างแนวที่กว้างไม่เกินค่านี้จะถูกเติมค่าโดยประมาณ ช่องที่กว้างกว่าจะเว้นว่าง">เติมช่องว่างระหว่างแนวได้ไม่เกิน (m) <input id="s3Gap" type="number" min="0" max="5" step="0.1" value="0.5"></label>
+        <span class="small s3-slicesopt">ใช้ชั้น วิธี grid และรัศมีจากแผง Depth slice</span>
         <button class="btn primary small" id="s3Build">สร้างปริมาตร</button>
         <label class="toggle"><input type="checkbox" id="s3Interp" checked> แสดงช่องที่ประมาณค่า (จาง)</label>
         <label class="toggle"><input type="checkbox" id="s3Voxels"> ก้อนพลังงานสูง ≥</label>
@@ -261,12 +262,14 @@
         <label class="s3-depth s3-pos s3-volume"><input type="range" id="s3VEastPos" min="0" max="1" step="1" value="0"> <output id="s3VEastValue"></output></label>
         <label class="toggle s3-volume"><input type="checkbox" id="s3VNorth"> ตัดแนวดิ่ง N</label>
         <label class="s3-depth s3-pos s3-volume"><input type="range" id="s3VNorthPos" min="0" max="1" step="1" value="0"> <output id="s3VNorthValue"></output></label>
+        <label class="toggle s3-volume"><input type="checkbox" id="s3VBscan"> B-scan ในปริมาตร</label>
         <label class="toggle"><input type="checkbox" id="s3Zones" checked> โซนผิดปกติ</label>
         <label class="toggle"><input type="checkbox" id="s3Rejected"> รวมโซนที่ปฏิเสธ</label>
         <label class="s3-depth">ระดับตัด <input type="range" id="s3Depth" min="0" max="5" step="0.01" value="1.5"> <output id="s3DepthValue">1.50 m</output></label>
         <button class="btn small" id="s3Png">บันทึก PNG</button>
         <button class="btn small" id="s3Report" title="เก็บภาพมุมนี้ไว้พิมพ์ในรายงาน (ดู/ลบได้ในหน้าสรุปก่อนออกรายงาน)">ใส่ภาพนี้ในรายงาน</button>
         <button class="btn small" id="s3Json">ส่งออกฉาก JSON</button>
+        <button class="btn small s3-slicesopt" id="s3Vtk" title="VTK legacy (ParaView, VisIt, Voxler): x = East, y = North, z = −ความลึก">ส่งออก volume (.vtk)</button>
       </div>
       <p class="small muted" id="s3Datum"></p>
       <p class="small muted s3-note s3-fence">หน้าตัดแสดงข้อมูลที่วัดตามแนวสแกน ช่องว่างระหว่างแนวยังไม่มีข้อมูล · แถบแนวนอนมีความกว้างเพื่อการแสดงผล · สีเข้ม/พลังงานสูงไม่ยืนยันโพรง</p>

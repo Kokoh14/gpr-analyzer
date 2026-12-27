@@ -221,9 +221,10 @@ def grid_slices(job: Any, slices: dict, frame: str = "gps", cell_m: float = 0.1,
         inside = Delaunay(pts).find_simplex(cells) >= 0
     except QhullError:  # one straight line: no area between lines
         inside = np.zeros(len(cells), bool)
-    keep = (dist <= cell_m * math.sqrt(0.5) + 1e-9) | (inside & (dist <= rad["blank_m"] + 1e-9))
+    holds = dist <= cell_m * math.sqrt(0.5) + 1e-9  # a point lies in the cell
+    keep = holds | (inside & (dist <= rad["blank_m"] + 1e-9))
     # A cell holding a point always has a value (linear interpolation leaves cells just past the hull empty).
-    own = (dist <= cell_m * math.sqrt(0.5) + 1e-9)[:, None] & ~np.isfinite(out)
+    own = holds[:, None] & ~np.isfinite(out)
     out = np.where(own, vals[near], out)
     out = np.where(keep[:, None], out, np.nan)
     grids = out.T.reshape(-1, ny, nx).astype(np.float32)
@@ -248,6 +249,9 @@ def grid_slices(job: Any, slices: dict, frame: str = "gps", cell_m: float = 0.1,
                              "range": "per slice, 2nd to 98th percentile of filled cells"},
             "counts": {"cells": nx * ny, "kept": n_keep, "blank": nx * ny - n_keep, "points": int(len(pts))},
             "lines": [ln.line_id for ln, _ in used], "excluded": excluded, "slices": slices_out, "grids": grids,
+            # 2 = a trace lies in the cell, 1 = estimated from points around it, 0 = blank (per (north, east) cell)
+            "cell_kind": np.where(holds, 2, np.where(keep, 1, 0)).astype(np.uint8).reshape(ny, nx),
+            "positions": {ln.line_id: xy for ln, xy in used},
             "limitations": ["Slice values are not normalised between lines; lines gained differently can show as stripes",
                             "One survey direction for the search ellipse; crossing line sets are gridded with that one",
                             "Cells within the blanking radius inside the convex hull are estimates, not measurements"]}

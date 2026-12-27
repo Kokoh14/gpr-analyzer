@@ -282,10 +282,37 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         j = job(job_id)
         with j.lock:
             frozen = scene3d.snapshot(j)
-        out = guarded(gridding.grid_slices, frozen, _slice_args(frozen, body), body.get("frame", "gps"), body.get("cell_m", 0.1),
-                      body.get("grid_method", "idw"), body.get("along_m"), body.get("cross_m"), body.get("blank_m"))
-        out.pop("grids")
+        out = guarded(gridding.grid_slices, frozen, *_grid_args(frozen, body))
+        for key in ("grids", "cell_kind", "positions"):  # numpy, for the 3D step
+            out.pop(key)
         return out
+
+    def _grid_args(frozen: Any, body: dict) -> tuple:
+        return (_slice_args(frozen, body), body.get("frame", "gps"), body.get("cell_m", 0.1), body.get("grid_method", "idw"),
+                body.get("along_m"), body.get("cross_m"), body.get("blank_m"))
+
+    def _slice_volume(job_id: str, body: dict) -> dict:
+        from gpr_analyzer.app.slice_volume import slice_volume
+
+        j = job(job_id)
+        with j.lock:
+            frozen = scene3d.snapshot(j)
+        return guarded(slice_volume, frozen, *_grid_args(frozen, body))
+
+    @app.post("/api/jobs/{job_id}/depth-slices/volume")
+    def depth_slice_volume(job_id: str, body: dict = Body(...)) -> dict:
+        out = _slice_volume(job_id, body)
+        out.pop("values")
+        return out
+
+    @app.post("/api/jobs/{job_id}/depth-slices/volume.vtk")
+    def depth_slice_volume_vtk(job_id: str, body: dict = Body(...)) -> Response:
+        from gpr_analyzer.app.slice_volume import vtk
+
+        out = _slice_volume(job_id, body)
+        name = f"depth-slice-volume_{out['stage']['stage']}.vtk"
+        return Response(vtk(out), media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.post("/api/jobs/{job_id}/depth-slices.csv")
     def depth_slices_csv(job_id: str, body: dict = Body(...)) -> Response:

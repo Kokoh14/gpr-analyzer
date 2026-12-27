@@ -200,6 +200,14 @@ inside the convex hull of the data and within the blanking radius, so nothing is
 outer lines or line ends. Each slice comes back as a PNG with its own 2–98 percentile colour scale. Slice
 values are not normalised between lines. See the module docstring for the exact rules.
 
+**3D mode 3** (`app/slice_volume.py`, "แบบที่ 3 · ปริมาตรจาก depth slice" in the 3D panel): stacks the
+gridded slices into the mode 2 volume format, using the slice, grid method and radius settings of the
+Depth slice panel, so the existing viewer gives the horizontal plane slice by slice (the depth readout names
+the slice), east and north cuts, and voxels above a dB level (the iso-volume threshold). "B-scan ในปริมาตร"
+places the envelope sections of every line inside the volume. `.../depth-slices/volume.vtk` (button
+"ส่งออก volume (.vtk)") writes a VTK legacy STRUCTURED_POINTS file for ParaView, VisIt or Voxler: x east,
+y north, z = −depth, blank cells NaN. dB is relative to the 99.5th percentile of all gridded cells.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a
