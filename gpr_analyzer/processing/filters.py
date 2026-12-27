@@ -142,6 +142,23 @@ def background_removal(data: np.ndarray, window_traces: int | None = None, stati
     return (d - bg).astype(np.float32)
 
 
+def trailing_background_removal(data: np.ndarray, window_traces: int) -> np.ndarray:
+    """Subtract the mean of the current and previous window_traces - 1 traces (causal, along the line).
+
+    This is how ImpulseRadar's ViewPoint/ViewR background filter works: its "mask size" is the
+    number of previous traces averaged, so the background lags behind the antenna rather than
+    being centred on each trace. Near the start of the line fewer traces are averaged.
+    """
+    d = data.astype(np.float64)
+    m = d.shape[1]
+    w = max(int(window_traces), 1)
+    c = np.concatenate([np.zeros((d.shape[0], 1)), np.cumsum(d, axis=1)], axis=1)
+    j = np.arange(m)
+    lo = np.maximum(j + 1 - w, 0)
+    bg = (c[:, j + 1] - c[:, lo]) / (j + 1 - lo)
+    return (d - bg).astype(np.float32)
+
+
 def _sliding_median(d: np.ndarray, w: int) -> np.ndarray:
     """Median over a w-trace window, evaluated every ~w/10 traces and interpolated between.
 

@@ -12,6 +12,14 @@ from gpr_analyzer.app import geo  # noqa: E402
 from gpr_analyzer.app.server import create_app  # noqa: E402
 
 
+def test_trace_positions_drops_no_fix_rows():
+    gps = [{"trace": 0, "lat": 13.0, "lon": 100.0, "quality": 4},
+           {"trace": 10, "lat": 14.0, "lon": 101.0, "quality": 0},  # no fix: position not usable
+           {"trace": 20, "lat": 13.2, "lon": 100.2, "quality": 5}]
+    lat, lon = geo.trace_positions(gps, 21)
+    assert lat[10] == pytest.approx(13.1) and lon[10] == pytest.approx(100.1)
+
+
 def test_trace_positions_interpolates_and_needs_two_fixes():
     gps = [{"trace": 0, "lat": 13.0, "lon": 100.0}, {"trace": 10, "lat": 13.001, "lon": 100.002},
            {"trace": 10, "lat": 99.0, "lon": 0.0}]  # duplicate trace number: first one kept

@@ -27,9 +27,13 @@ MAX_MAP_TRACES = 1500  # traces sent to the map; longer lines are thinned (max o
 
 
 def trace_positions(gps: list[dict[str, Any]] | None, n_traces: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """(lat, lon) for every trace from the GPS rows, or None when there are fewer than two usable fixes."""
+    """(lat, lon) for every trace from the GPS rows, or None when there are fewer than two usable fixes.
+
+    Fixes with quality 0 (no fix) are dropped, as ImpulseRadar's ViewR does before placing a line.
+    """
     rows = [r for r in (gps or []) if r.get("lat") is not None and r.get("lon") is not None
-            and abs(r["lat"]) <= 90 and abs(r["lon"]) <= 180 and (r["lat"], r["lon"]) != (0.0, 0.0)]
+            and abs(r["lat"]) <= 90 and abs(r["lon"]) <= 180 and (r["lat"], r["lon"]) != (0.0, 0.0)
+            and r.get("quality") != 0]
     if len(rows) < 2:
         return None
     rows.sort(key=lambda r: r["trace"])
