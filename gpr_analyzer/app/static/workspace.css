@@ -21,7 +21,7 @@
 .review.ws .ws-closed { display: none !important; }
 /* in confirm mode a panel opened from the rail is shown too */
 .review.ws.confirm > .lines:not(.ws-closed), .review.ws.confirm > .zones:not(.ws-closed),
-.review.ws.confirm #survey3dCard:not(.ws-closed), .review.ws.confirm #thickCard:not(.ws-closed),
+.review.ws.confirm #survey3dCard:not(.ws-closed), .review.ws.confirm #thickCard:not(.ws-closed), .review.ws.confirm #dsliceCard:not(.ws-closed),
 .review.ws.confirm #compare:not(.ws-closed), .review.ws.confirm #features:not(.ws-closed),
 .review.ws.confirm #workflowCard:not(.ws-closed), .review.ws.confirm #recipe:not(.ws-closed) { display: block; }
 
@@ -30,7 +30,7 @@
 .review.ws .maincol > .run-banner, .review.ws #confirmHead, .review.ws .maincol > .line-head { order: 0; }
 .review.ws .maincol > .zoombar, .review.ws .maincol > .hint, .review.ws .maincol > .readout, .review.ws #panes { order: 2; }
 .review.ws #wsTimeline { order: 3; } .review.ws #lineStatus { order: 3; }
-.review.ws #mapCard { order: 4; } .review.ws #survey3dCard { order: 5; } .review.ws #thickCard { order: 5; }
+.review.ws #mapCard { order: 4; } .review.ws #survey3dCard { order: 5; } .review.ws #thickCard { order: 5; } .review.ws #dsliceCard { order: 5; }
 .review.ws .maincol > .card { margin: 0 0 8px; }
 
 /* icon rail */

@@ -8,6 +8,7 @@ const W = (() => {
     confirm: "M5 12l4 4 10-10", lines: "M4 6h16M4 12h16M4 18h16", zones: "M4 4h7v7H4zM13 13h7v7h-7z",
     map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", timeline: "M3 12h18M7 8v8M12 6v12M17 9v6",
     s3d: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5", thick: "M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4",
+    dslice: "M3 5h18M3 10h18M3 15h18M3 20h18M6 3v19",
     compare: "M8 4v16M16 4v16M4 8h4M16 16h4", workflow: "M6 4v6a3 3 0 003 3h6a3 3 0 013 3v4M6 20v-4", recipe: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
     high_gain: "M3 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0", envelope: "M3 18c3-10 6-12 9-12s6 2 9 12", layers: "M3 7h18M3 12h18M3 17h18",
     autodisplay: "M4 5h16l-6 7v6l-4 2v-8z", viewpoint: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z",
@@ -27,6 +28,7 @@ const W = (() => {
     { id: "viewpoint", kind: "view", name: "ViewPoint", full: "ภาพแบบหน้าจอ ViewPoint", processed: true, note: "เทียบกับโปรแกรมของ ImpulseRadar" },
     { id: "s3d", kind: "panel", name: "3D", full: "3D แนวสแกน / ปริมาตร", sel: "#survey3dCard", note: "สร้างเมื่อกดปุ่มในหน้าต่าง" },
     { id: "thick", kind: "panel", name: "Slice", full: "Thick slice ระบายสีตามความลึก", sel: "#thickCard", note: "สร้างเมื่อกดปุ่มในหน้าต่าง" },
+    { id: "dslice", kind: "panel", name: "ชั้นลึก", full: "Depth slice: พรีวิวเส้นแบ่งชั้นบน radargram", sel: "#dsliceCard", note: "เส้นแบ่งชั้นวาดทับภาพทันทีที่เปลี่ยนค่า" },
     { id: "compare", kind: "panel", name: "เทียบ", full: "เทียบกับ ViewPoint / GeoLitix + คะแนนฟีเจอร์", sel: "#compare, #features", note: "" },
     { id: "workflow", kind: "panel", name: "A/B", full: "Workflow บันทึกและเทียบ A/B", sel: "#workflowCard", note: "" },
     { id: "recipe", kind: "panel", name: "ค่าตั้ง", full: "ขั้นตอนประมวลผลและพารามิเตอร์", sel: "#recipe", note: "ปรับค่าแล้วประมวลผลเส้นนี้ใหม่" },
@@ -37,7 +39,7 @@ const W = (() => {
     risk: { name: "ตรวจจุดเสี่ยง", note: "คิวซ้าย ภาพใหญ่ ตัดสินขวา แผนที่และคิวระยะใต้ภาพ", open: ["confirm", "map", "timeline"] },
     detail: { name: "วิเคราะห์ละเอียด", note: "เส้น โซน แผนที่ และค่าตั้ง", open: ["lines", "zones", "map", "timeline", "recipe", "high_gain", "envelope"] },
     compare: { name: "เทียบซอฟต์แวร์", note: "ภาพ ViewPoint + ตารางเทียบ + A/B", open: ["lines", "zones", "compare", "workflow", "viewpoint"] },
-    d3: { name: "3D + แผนที่", note: "ภาพรวมพื้นที่หลายแนว", open: ["lines", "s3d", "thick", "map"] },
+    d3: { name: "3D + แผนที่", note: "ภาพรวมพื้นที่หลายแนว", open: ["lines", "s3d", "thick", "dslice", "map"] },
   };
   const STATES = [["now", "ทำเลยและเปิด"], ["open", "ทำเมื่อกดเปิด"], ["off", "ไม่ใช้"]];
 

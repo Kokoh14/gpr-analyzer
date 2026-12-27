@@ -186,6 +186,11 @@ sample interval), either `n_slices` or `thickness_ns`, `overlap` 0 / 0.25 / 0.5,
 the sample on its bottom. Table depths use the median line velocity; each line's own depths are listed per
 line. A slice past the end of a record is empty (NaN) for that line, not averaged over fewer samples.
 
+The **Depth slice** panel (rail icon "ชั้นลึก", `static/depth-slices.js`) asks the server for this table on
+every change (120 ms debounce) and draws each slice on every radargram pane of the selected line: solid top
+line, dashed bottom line, slice number; overlapping slices alternate colour and label position. Clicking a
+table row fills that slice on the panes. The pointer readout shows trace, sample, time and depth.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a
