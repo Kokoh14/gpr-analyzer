@@ -81,39 +81,45 @@ def _zero(ln: Any) -> int | None:
     return int(a.metadata.get("zero_level_sample") or 0)
 
 
-def line_slices(ln: Any, wins: list[tuple[float, float]], method: str) -> tuple[np.ndarray, list[tuple[int, int]]]:
-    """(values (n_slices, n_traces), [(first_sample, last_sample)] per slice; (-1, -1) when outside the record)."""
+def slice_rows(ln: Any, wins: list[tuple[float, float]]) -> list[tuple[int, int]]:
+    """(first_sample, last_sample) of each window on this line; (-1, -1) when it runs past the record."""
     a = ln.result.analysis
-    src = ln.result.envelope.data if method == "envelope" else a.data
-    data = np.nan_to_num(np.asarray(src, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
-    zero = _zero(ln) or 0
-    t = (np.arange(data.shape[0]) - zero) * a.dt_ns
-    out = np.full((len(wins), data.shape[1]), np.nan)
-    rows = []
+    t = (np.arange(a.n_samples) - (_zero(ln) or 0)) * a.dt_ns
     eps = 1e-9 * a.dt_ns
+    rows = []
     for k, (top, bottom) in enumerate(wins):
         last = k == len(wins) - 1
         inside = np.flatnonzero((t >= top - eps) & ((t <= bottom + eps) if last else (t < bottom - eps)))
         if not len(inside):
             raise ValueError(f"slice {k + 1} holds no sample; thickness must be at least the sample interval "
                              f"{a.dt_ns:g} ns")
-        if t[-1] < bottom - eps:  # window runs past the record
-            rows.append((-1, -1))
+        rows.append((-1, -1) if t[-1] < bottom - eps else (int(inside[0]), int(inside[-1])))
+    return rows
+
+
+def line_slices(ln: Any, wins: list[tuple[float, float]], method: str) -> tuple[np.ndarray, list[tuple[int, int]]]:
+    """(values (n_slices, n_traces), slice_rows); NaN for a window past the record."""
+    rows = slice_rows(ln, wins)
+    src = ln.result.envelope.data if method == "envelope" else ln.result.analysis.data
+    data = np.nan_to_num(np.asarray(src, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    out = np.full((len(wins), data.shape[1]), np.nan)
+    for k, (first, last) in enumerate(rows):
+        if first < 0:
             continue
-        block = data[inside]
+        block = data[first:last + 1]
         if method == "rms":
             out[k] = np.sqrt(np.mean(block ** 2, axis=0))
         elif method == "max":
             out[k] = np.max(np.abs(block), axis=0)
         else:  # mean_abs, envelope
             out[k] = np.mean(np.abs(block), axis=0)
-        rows.append((int(inside[0]), int(inside[-1])))
     return out, rows
 
 
 def build(job: Any, start_ns: float, end_ns: float, n_slices: int | None = None, thickness_ns: float | None = None,
-          overlap: float = 0.0, method: str = "envelope") -> dict:
-    """Slice table and per-line slice values (numpy, under "values") for every line with a known time zero."""
+          overlap: float = 0.0, method: str = "envelope", with_values: bool = True) -> dict:
+    """Slice table and per-line slice values (numpy, under "values"; left out when with_values is False) for
+    every line with a known time zero."""
     if method not in METHODS:
         raise ValueError("method must be one of " + ", ".join(METHODS))
     wins = windows(start_ns, end_ns, n_slices, thickness_ns, overlap)
@@ -122,15 +128,17 @@ def build(job: Any, start_ns: float, end_ns: float, n_slices: int | None = None,
         if _zero(ln) is None:
             excluded.append({"line_id": ln.line_id, "reason": "surface time zero unknown"})
             continue
-        vals, rows = line_slices(ln, wins, method)
+        if with_values:
+            values[ln.line_id], rows = line_slices(ln, wins, method)
+        else:
+            rows = slice_rows(ln, wins)
         a = ln.result.analysis
         v, sep = ln.result.velocity_m_per_ns, a.metadata.get("antenna_separation_m") or 0.0
         depth = depth_from_time(np.array(wins), v, sep)
-        lines.append({"line_id": ln.line_id, "n_traces": int(vals.shape[1]), "dt_ns": a.dt_ns,
+        lines.append({"line_id": ln.line_id, "n_traces": int(a.n_traces), "dt_ns": a.dt_ns,
                       "velocity_m_per_ns": v, "antenna_separation_m": sep,
                       "samples": [list(r) for r in rows], "depth_m": depth.round(4).tolist(),
                       "outside_record": [k + 1 for k, r in enumerate(rows) if r[0] < 0]})
-        values[ln.line_id] = vals
         used.append(ln)
     if not used:
         raise ValueError("no line has a known surface time zero")
@@ -148,7 +156,7 @@ def build(job: Any, start_ns: float, end_ns: float, n_slices: int | None = None,
             "depth_reference": {"velocity_m_per_ns": v_ref, "antenna_separation_m": sep_ref,
                                 "note": "table depths use the median line velocity; each line's own depths are in lines[]"},
             "stage": stages.record("envelope" if method == "envelope" else "analysis", used),
-            "table": table, "lines": lines, "excluded": excluded, "values": values}
+            "table": table, "lines": lines, "excluded": excluded, **({"values": values} if with_values else {})}
 
 
 def table_csv(result: dict) -> str:

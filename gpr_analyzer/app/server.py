@@ -243,6 +243,7 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
                        body.get("contrast_db", 40), body.get("frame", "gps"))
 
     def _depth_slices(job_id: str, body: dict) -> dict:
+        """Slice table only; the per-trace values are for the gridding step, not the browser."""
         from gpr_analyzer.app import depth_slices as ds
 
         j = job(job_id)
@@ -253,13 +254,11 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         else:
             start, end = body.get("start_ns"), body.get("end_ns")
         return guarded(ds.build, frozen, start, end, body.get("n_slices"), body.get("thickness_ns"),
-                       body.get("overlap", 0.0), body.get("method", "envelope"))
+                       body.get("overlap", 0.0), body.get("method", "envelope"), with_values=False)
 
     @app.post("/api/jobs/{job_id}/depth-slices")
     def depth_slices(job_id: str, body: dict = Body(...)) -> dict:
-        out = _depth_slices(job_id, body)
-        out.pop("values")
-        return out
+        return _depth_slices(job_id, body)
 
     @app.post("/api/jobs/{job_id}/depth-slices.csv")
     def depth_slices_csv(job_id: str, body: dict = Body(...)) -> Response:

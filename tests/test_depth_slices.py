@@ -63,6 +63,8 @@ def test_build_table_depths_stage_and_csv():
     assert r["excluded"] == [{"line_id": "C", "reason": "surface time zero unknown"}]
     assert r["stage"]["stage"] == "analysis" and set(r["values"]) == {"A", "B"}
     assert ds.build(job, 0, 8, n_slices=4, method="envelope")["stage"]["stage"] == "envelope"
+    light = ds.build(job, 0, 8, n_slices=4, method="rms", with_values=False)
+    assert "values" not in light and light["table"] == r["table"] and light["lines"] == r["lines"]
     csv = ds.table_csv(r).splitlines()
     assert csv[0].startswith("slice,top_ns,bottom_ns") and csv[1] == "1,0.0,2.0,2.0,0.0,0.11,0.11,0.0,rms,analysis"
     assert ds.ns_from_samples(job, 4, 10) == (4.0, 10.0)
