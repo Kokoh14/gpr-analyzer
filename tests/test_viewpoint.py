@@ -83,6 +83,17 @@ def test_header_source_without_zero_level_is_an_error():
 def test_viewpoint_display_parameters(header_scene):
     out, p = viewpoint_display(header_scene)
     assert out.n_samples == header_scene.n_samples - 20 and out.metadata["track"] == "viewpoint"
-    assert p["background_statistic"] == "mean" and p["background_window_traces"] % 2 == 1
+    assert p["background_statistic"] == "mean" and p["background_window"] == "trailing"
+    assert p["background_window_traces"] == min(round(1.0 / header_scene.dx_m), header_scene.n_traces)
     # flat events wider than the window are gone
     assert np.abs(out.data.mean(axis=1)).max() < 0.05 * np.abs(out.data).max()
+
+
+def test_trailing_background_uses_only_earlier_traces():
+    d = np.zeros((4, 30), np.float32)
+    d[:, 20:] = 5.0  # a step along the line
+    out = F.trailing_background_removal(d, 10)
+    assert np.allclose(out[:, :20], 0)  # nothing before the step is touched by what comes after
+    assert out[0, 20] == pytest.approx(5.0 - 0.5)  # first trace of the step: mean of 9 zeros and itself
+    assert np.allclose(out[:, 29], 0)  # window fully inside the step
+    assert F.trailing_background_removal(d, 1).max() == 0
