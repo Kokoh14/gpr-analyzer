@@ -584,6 +584,7 @@ function overlay(l) {
   for (const s of l.sections) h += `<div class="sbox" title="ไม่ใช้ผล ${esc(s.section_id)}: ${esc(s.reason)}"
       style="left:${(s.trace_start / N) * 100}%;width:${((s.trace_end - s.trace_start + 1) / N) * 100}%"><span class="lbl">ไม่ใช้ ${esc(s.section_id)}</span></div>`;
   h += C.box(l);
+  if (window.sliceOverlay) h += window.sliceOverlay(l);
   const c = S.job.comparison?.lines[l.line_id];
   if (c && $("#showRef").checked) for (const r of c.rows) {
     if (r.kind === "ours_only") continue;
@@ -597,7 +598,7 @@ function overlay(l) {
 }
 function refreshOverlays() {
   const l = line();
-  $$(".zoomer").forEach((w) => { $$(".zbox,.art,.rbox,.sbox", w).forEach((e) => e.remove()); w.insertAdjacentHTML("beforeend", overlay(l)); });
+  $$(".zoomer").forEach((w) => { $$(".zbox,.art,.rbox,.sbox,.dslice", w).forEach((e) => e.remove()); w.insertAdjacentHTML("beforeend", overlay(l)); });
 }
 
 function renderCards(l) {
@@ -1359,7 +1360,7 @@ document.addEventListener("mousemove", (e) => {
   const w = e.target.closest?.(".imgwrap");
   if (w && line()) {
     const p = pos(e, w), l = line();
-    $("#readout").textContent = `trace ${p.trace}${l.dx_m ? ` · ระยะ ${((p.trace + (l.trace_offset || 0)) * l.dx_m).toFixed(2)} m` : ""} · เวลา ${p.t.toFixed(1)} ns · ลึก ${depthAt(l, p.t).toFixed(2)} m (v ${l.velocity_m_per_ns.toFixed(3)})`
+    $("#readout").textContent = `trace ${p.trace} · sample ${Math.min(Math.floor(p.t / l.dt_ns), l.n_samples - 1)}${l.dx_m ? ` · ระยะ ${((p.trace + (l.trace_offset || 0)) * l.dx_m).toFixed(2)} m` : ""} · เวลา ${p.t.toFixed(1)} ns · ลึก ${depthAt(l, p.t).toFixed(2)} m (v ${l.velocity_m_per_ns.toFixed(3)})`
       + (M.data?.has_gps ? " · ดูจุดนี้บนแผนที่ได้" : "");
     M.hover(p.trace);
   }

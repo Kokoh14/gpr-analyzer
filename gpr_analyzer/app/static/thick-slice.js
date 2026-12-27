@@ -16,7 +16,8 @@ $("#thickRender").addEventListener("click", async () => {
     $("#thickImage").hidden = false;
     $("#thickLegend").innerHTML = `<span class="legend">${top.toFixed(2)} m (ตื้น)
       <span class="bar" style="background:linear-gradient(90deg,#ffff00,#00ff00,#0000ff)"></span>${bottom.toFixed(2)} m (ลึก)</span>`;
-    $("#thickStatus").textContent = `${result.cells} cells · ${result.cell_m} m/cell · E/N bounds ${result.bounds_m.map(x => x.toFixed(1)).join(", ")} m · เว้น ${result.excluded.length} แนว`;
+    $("#thickStatus").textContent = `${result.cells} cells · ${result.cell_m} m/cell · E/N bounds ${result.bounds_m.map(x => x.toFixed(1)).join(", ")} m · เว้น ${result.excluded.length} แนว · stage: ${result.stage.label}`
+      + result.stage.warnings.map(w => ` · ⚠ ${w}`).join("");
   } catch (e) { $("#thickStatus").textContent = e.message; }
   finally { button.disabled = false; }
 });

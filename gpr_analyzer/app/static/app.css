@@ -260,7 +260,7 @@ tr.st-done td { color: var(--ok); } tr.st-error td { color: var(--bad); } .bad {
 .review.confirm #confirmHead { order: 0; } .review.confirm .run-banner { order: 0; }
 .review.confirm .zoombar { order: 1; } .review.confirm #panes { order: 1; } .review.confirm .readout { order: 1; }
 .review.confirm #mapCard { order: 3; }
-.review.confirm .line-head, .review.confirm #survey3dCard, .review.confirm #thickCard, .review.confirm #compare,
+.review.confirm .line-head, .review.confirm #survey3dCard, .review.confirm #thickCard, .review.confirm #dsliceCard, .review.confirm #compare,
 .review.confirm #features, .review.confirm #workflowCard, .review.confirm #recipe, .review.confirm #lineStatus,
 .review.confirm .hint, .review.confirm #viewToggles, .review.confirm .map-qa { display: none; }
 .review.confirm .imgwrap { height: calc(100vh - 520px); min-height: 330px; }
@@ -299,3 +299,12 @@ tr.st-done td { color: var(--ok); } tr.st-error td { color: var(--bad); } .bad {
   .review.confirm { grid-template-columns: 1fr; }
   .review.confirm .queue, .review.confirm .decide { position: static; max-height: none; }
 }
+.dslice { position: absolute; left: 0; right: 0; border-top: 1px solid var(--c); border-bottom: 1px dashed var(--c); pointer-events: none; }
+.dslice.sel { background: color-mix(in srgb, var(--c) 22%, transparent); }
+.dslice .lbl { position: absolute; top: 0; font: 600 10px system-ui; color: #111; background: var(--c); padding: 0 3px; border-radius: 0 0 3px 3px; }
+#dsTable table { border-collapse: collapse; margin-top: 4px; } #dsTable td, #dsTable th { padding: 1px 8px; text-align: right; border-bottom: 1px solid #ddd; }
+#dsTable tr { cursor: pointer; } #dsTable tr.sel td { background: #fff3bf; }
+.gd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 6px; }
+.gd-grid figure { margin: 0; } .gd-grid img { width: 100%; height: 220px; object-fit: contain; image-rendering: pixelated; background: #202832; }
+.gd-grid figcaption { font-size: 12px; } .gd-scale { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.gd-scale .bar { flex: 1; height: 8px; border-radius: 2px; }

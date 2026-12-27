@@ -165,6 +165,49 @@ works offline) and any images captured with **ใส่ภาพนี้ใน�
 `<job>/snapshots/`, listed and deletable on the summary page, printed with a note that the 3D view is built
 from measured 2D lines).
 
+## Processing stage of survey products (`app/stage.py`)
+
+The thick slice, 3D mode 1 and 3D mode 2 each choose their input stage themselves (slice and volume:
+Hilbert envelope of the analysis track; mode 1: analysis, envelope or ViewPoint as picked), so the user
+never picks a stage or folder again for the next step. Every result carries `stage`: the stage name, its
+steps, the processing settings of every line it used, and `warnings` when the lines were processed with
+different settings (for example one line migrated or re-banded). Display-only settings (AGC, energy
+window) do not count. The app shows the stage and warnings beside the result and in the PNG header, and
+exported file names end in the stage, e.g. `survey-3d-mode-2_envelope.json`.
+
+## Depth slices with overlap (`app/depth_slices.py`)
+
+`POST /api/jobs/{id}/depth-slices` cuts every line into time windows from its own time zero and returns
+the slice table; `.../depth-slices.csv` downloads the table as `depth-slices_<stage>.csv`. Body:
+`start_ns`/`end_ns` (or `sample_start`/`sample_end` counted from time zero, only when all lines share one
+sample interval), either `n_slices` or `thickness_ns`, `overlap` 0 / 0.25 / 0.5, and `method`
+`mean_abs` / `rms` / `max` (analysis track) or `envelope` (mean Hilbert envelope). Slice k covers
+[start + k·step, start + k·step + thickness) with step = thickness·(1 − overlap); the last slice also takes
+the sample on its bottom. Table depths use the median line velocity; each line's own depths are listed per
+line. A slice past the end of a record is empty (NaN) for that line, not averaged over fewer samples.
+
+The **Depth slice** panel (rail icon "ชั้นลึก", `static/depth-slices.js`) asks the server for this table on
+every change (120 ms debounce) and draws each slice on every radargram pane of the selected line: solid top
+line, dashed bottom line, slice number; overlapping slices alternate colour and label position. Clicking a
+table row fills that slice on the panes. The pointer readout shows trace, sample, time and depth.
+
+**Gridding** (`app/gridding.py`, same panel): `POST .../depth-slices/grid` with the slice body plus
+`grid_method` (`idw`, `natural_neighbor`, `linear`, `gaussian`), `cell_m`, `frame` and optional `along_m`,
+`cross_m`, `blank_m`; `.../depth-slices/radii` returns the automatic radii (the "คำนวณรัศมีอัตโนมัติ"
+button): along = 2 × trace spacing, cross = line spacing, blanking = 0.6 × line spacing. The search area is
+an ellipse aligned with the survey direction. A cell keeps a value only if a trace lies in it, or it is
+inside the convex hull of the data and within the blanking radius, so nothing is extrapolated past the
+outer lines or line ends. Each slice comes back as a PNG with its own 2–98 percentile colour scale. Slice
+values are not normalised between lines. See the module docstring for the exact rules.
+
+**3D mode 3** (`app/slice_volume.py`, "แบบที่ 3 · ปริมาตรจาก depth slice" in the 3D panel): stacks the
+gridded slices into the mode 2 volume format, using the slice, grid method and radius settings of the
+Depth slice panel, so the existing viewer gives the horizontal plane slice by slice (the depth readout names
+the slice), east and north cuts, and voxels above a dB level (the iso-volume threshold). "B-scan ในปริมาตร"
+places the envelope sections of every line inside the volume. `.../depth-slices/volume.vtk` (button
+"ส่งออก volume (.vtk)") writes a VTK legacy STRUCTURED_POINTS file for ParaView, VisIt or Voxler: x east,
+y north, z = −depth, blank cells NaN. dB is relative to the 99.5th percentile of all gridded cells.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a
