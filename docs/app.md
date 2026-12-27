@@ -165,6 +165,16 @@ works offline) and any images captured with **ใส่ภาพนี้ใน�
 `<job>/snapshots/`, listed and deletable on the summary page, printed with a note that the 3D view is built
 from measured 2D lines).
 
+## Processing stage of survey products (`app/stage.py`)
+
+The thick slice, 3D mode 1 and 3D mode 2 each choose their input stage themselves (slice and volume:
+Hilbert envelope of the analysis track; mode 1: analysis, envelope or ViewPoint as picked), so the user
+never picks a stage or folder again for the next step. Every result carries `stage`: the stage name, its
+steps, the processing settings of every line it used, and `warnings` when the lines were processed with
+different settings (for example one line migrated or re-banded). Display-only settings (AGC, energy
+window) do not count. The app shows the stage and warnings beside the result and in the PNG header, and
+exported file names end in the stage, e.g. `survey-3d-mode-2_envelope.json`.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a

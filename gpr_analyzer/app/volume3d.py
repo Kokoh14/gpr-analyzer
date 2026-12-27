@@ -28,6 +28,7 @@ from typing import Any
 import numpy as np
 from scipy.spatial import cKDTree
 
+from gpr_analyzer.app import stage as stages
 from gpr_analyzer.app.scene3d import _fixes, local_en, read_layout
 from gpr_analyzer.core import depth_from_time
 
@@ -256,6 +257,7 @@ def survey_volume(job: Any, frame: str = "gps", cell_m: float = 0.1, dz_m: float
     return {
         "schema": "gpr-analyzer/volume3d/1", "job_id": job.job_id, "title": job.info.project, "frame": frame,
         "origin_wgs84": origin, "surface": "relative level surface z=0 m; no terrain correction",
+        "stage": stages.record("envelope", [u[0] for u in used]),
         "grid": {"x0_m": float(lo[0]), "y0_m": float(lo[1]), "cell_m": cell_m, "nx": nx, "ny": ny,
                  "dz_m": dz_m, "nz": len(z), "depth_m": z.round(6).tolist()},
         "parameters": {"max_gap_m": max_gap_m, "max_gap_source": "line spacing" if auto_gap else "user",

@@ -8,6 +8,7 @@ import math
 import numpy as np
 from PIL import Image
 
+from gpr_analyzer.app import stage as stages
 from gpr_analyzer.app.scene3d import local_en, read_layout
 from gpr_analyzer.core import depth_from_time
 
@@ -57,7 +58,7 @@ def render(job, top_m: float, bottom_m: float, contrast_db: float = 40., frame: 
     layout = read_layout(job)["lines"]
     fixes = {ln.line_id: _gps(ln) for ln in job.lines}
     first = next((f[0][1] for f in fixes.values() if len(f) >= 2), None)
-    batches, excluded = [], []
+    batches, excluded, used = [], [], []
     for ln in job.lines:
         a = ln.result.analysis
         if not ln.options.time_zero and not a.metadata.get("zero_level_sample"):
@@ -95,6 +96,7 @@ def render(job, top_m: float, bottom_m: float, contrast_db: float = 40., frame: 
             valid &= ~((tr >= section["trace_start"]) & (tr <= section["trace_end"]))
         if valid.any():
             batches.append((xy[valid], amp[valid], depth[valid]))
+            used.append(ln)
     if not batches:
         raise ValueError("no positioned samples in this depth range/frame; supply GPS or local layout")
     xy = np.concatenate([b[0] for b in batches])
@@ -124,5 +126,5 @@ def render(job, top_m: float, bottom_m: float, contrast_db: float = 40., frame: 
             "frame": frame, "cell_m": CELL_M, "width": width, "height": height,
             "bounds_m": [*lower.tolist(), *(lower + [width * CELL_M, height * CELL_M]).tolist()],
             "origin_latlon": list(first) if frame == "gps" else None,
-            "cells": len(chosen), "excluded": excluded,
+            "cells": len(chosen), "excluded": excluded, "stage": stages.record("envelope", used),
             "display_only": True, "position_source": "GPS interpolation or user local layout; no spatial infill"}

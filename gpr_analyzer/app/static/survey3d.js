@@ -366,8 +366,12 @@ function sidebar(data) {
   for (const item of data.excluded) {
     const p = document.createElement("p"); p.textContent = `${item.line_id} · ${item.reason}`; $("s3Excluded").append(p);
   }
+  for (const warning of data.stage?.warnings || []) {
+    const p = document.createElement("p"); p.textContent = `⚠ ${warning}`; $("s3Excluded").append(p);
+  }
   const origin = data.origin_wgs84;
   $("s3Datum").textContent = (origin ? `WGS84 origin ${number(origin.lat, 8)}, ${number(origin.lon, 8)} → local E/N (m)` : "User-defined local E/N (m)")
+    + (data.stage ? ` · stage: ${data.stage.label}` : "")
     + " · ผิวอ้างอิงระดับเดียว z=0 · ความลึกจาก velocity ของแต่ละแนว · vertical " + $("s3Exag").value + "×";
   if (data.grid) {
     const c = data.counts, all = c.measured + c.interpolated + c.empty, pct = (n) => `${number(100 * n / all, 1)}%`;
@@ -503,7 +507,13 @@ function pickVoxel(hit) {
     + (v.db == null ? "ไม่มีข้อมูล" : `${number(v.db, 1)} dB`) + ` · ${kind}`;
 }
 
+function stageName(name) {
+  // Exported file names carry the processing stage, e.g. survey-3d-mode-2_envelope.json
+  const key = state.data?.stage?.stage;
+  return key ? name.replace(/(\.[^.]+)$/, `_${key}$1`) : name;
+}
 function download(blob, name) {
+  name = stageName(name);
   const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -566,8 +576,8 @@ function annotatedCanvas() {
   ctx.fillStyle = "#07131ddd"; ctx.fillRect(0, 0, stage.clientWidth, 48); ctx.fillRect(0, stage.clientHeight - 37, stage.clientWidth, 37);
   ctx.fillStyle = "#e5f2fd";
   const grid = state.data.grid;
-  ctx.fillText(grid ? `3D MODE 02 VOLUME | ${state.data.title} | ${state.data.frame} | cell ${grid.cell_m} m, dz ${grid.dz_m} m, max gap ${state.data.parameters.max_gap_m} m`
-    : `3D MODE 01 | ${state.data.title} | ${state.data.frame} | ${state.data.track}`, 15, 20);
+  ctx.fillText((grid ? `3D MODE 02 VOLUME | ${state.data.title} | ${state.data.frame} | cell ${grid.cell_m} m, dz ${grid.dz_m} m, max gap ${state.data.parameters.max_gap_m} m`
+    : `3D MODE 01 | ${state.data.title} | ${state.data.frame} | ${state.data.track}`) + (state.data.stage ? ` | stage ${state.data.stage.label}${state.data.stage.mixed ? " (MIXED)" : ""}` : ""), 15, 20);
   ctx.fillText(`Depth from line velocity | relative surface z=0 | vertical ${$("s3Exag").value}x | ${grid ? state.data.parameters.reference : state.data.normalization}`, 15, 38);
   const legendX = stage.clientWidth - 185, legendY = stage.clientHeight - 78;
   const gradient = ctx.createLinearGradient(legendX, 0, legendX + 165, 0);

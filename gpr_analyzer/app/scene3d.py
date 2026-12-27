@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from gpr_analyzer.app import stage as stages
 from gpr_analyzer.core import depth_from_time
 
 MAX_LINES = 80
@@ -202,7 +203,9 @@ def survey_scene(job: Any, frame: str = "gps", track: str = "grey") -> dict:
                       "texture": _texture(ln, rows, cols, track)})
     return {"schema": "gpr-analyzer/scene3d/1", "job_id": job.job_id, "title": job.info.project,
             "frame": frame, "origin_wgs84": origin, "surface": "relative level surface z=0 m; no terrain correction",
-            "track": track, "normalization": "per-line maximum, -40..0 dB" if track == "envelope" else "per-line amplitude contrast",
+            "track": track, "stage": stages.record("analysis" if track == "grey" else track,
+                                                   [ln for ln in job.lines if ln.line_id in {x["line_id"] for x in lines}]),
+            "normalization": "per-line maximum, -40..0 dB" if track == "envelope" else "per-line amplitude contrast",
             "lines": lines, "excluded": excluded, "layout": layout,
             "limitations": ["2D measured curtains, not a reconstructed volume", "GPS between fixes is interpolated by trace",
                             "No GPS extrapolation; no surveyed terrain elevation", "Display samples are reduced; source data unchanged"]}
