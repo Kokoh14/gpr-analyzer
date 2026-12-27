@@ -242,6 +242,33 @@ def create_app(workdir: Path, background: bool = True) -> FastAPI:
         return guarded(render, frozen, body.get("top_m"), body.get("bottom_m"),
                        body.get("contrast_db", 40), body.get("frame", "gps"))
 
+    def _depth_slices(job_id: str, body: dict) -> dict:
+        from gpr_analyzer.app import depth_slices as ds
+
+        j = job(job_id)
+        with j.lock:
+            frozen = scene3d.snapshot(j)
+        if "sample_start" in body or "sample_end" in body:
+            start, end = guarded(ds.ns_from_samples, frozen, body.get("sample_start"), body.get("sample_end"))
+        else:
+            start, end = body.get("start_ns"), body.get("end_ns")
+        return guarded(ds.build, frozen, start, end, body.get("n_slices"), body.get("thickness_ns"),
+                       body.get("overlap", 0.0), body.get("method", "envelope"))
+
+    @app.post("/api/jobs/{job_id}/depth-slices")
+    def depth_slices(job_id: str, body: dict = Body(...)) -> dict:
+        out = _depth_slices(job_id, body)
+        out.pop("values")
+        return out
+
+    @app.post("/api/jobs/{job_id}/depth-slices.csv")
+    def depth_slices_csv(job_id: str, body: dict = Body(...)) -> Response:
+        from gpr_analyzer.app.depth_slices import table_csv
+
+        out = _depth_slices(job_id, body)
+        name = f"depth-slices_{out['stage']['stage']}.csv"
+        return Response(table_csv(out), media_type=MEDIA[".csv"], headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.put("/api/jobs/{job_id}/workspace")
     def set_workspace(job_id: str, body: dict = Body(...)) -> dict:
         j = job(job_id)

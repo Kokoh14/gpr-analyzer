@@ -175,6 +175,17 @@ different settings (for example one line migrated or re-banded). Display-only se
 window) do not count. The app shows the stage and warnings beside the result and in the PNG header, and
 exported file names end in the stage, e.g. `survey-3d-mode-2_envelope.json`.
 
+## Depth slices with overlap (`app/depth_slices.py`)
+
+`POST /api/jobs/{id}/depth-slices` cuts every line into time windows from its own time zero and returns
+the slice table; `.../depth-slices.csv` downloads the table as `depth-slices_<stage>.csv`. Body:
+`start_ns`/`end_ns` (or `sample_start`/`sample_end` counted from time zero, only when all lines share one
+sample interval), either `n_slices` or `thickness_ns`, `overlap` 0 / 0.25 / 0.5, and `method`
+`mean_abs` / `rms` / `max` (analysis track) or `envelope` (mean Hilbert envelope). Slice k covers
+[start + k·step, start + k·step + thickness) with step = thickness·(1 − overlap); the last slice also takes
+the sample on its bottom. Table depths use the median line velocity; each line's own depths are listed per
+line. A slice past the end of a record is empty (NaN) for that line, not averaged over fewer samples.
+
 ## Map (top view)
 
 `gpr_analyzer/app/geo.py`, laid out after IDS AiMaps. When a line has a `.cor` GPS file, every trace gets a
